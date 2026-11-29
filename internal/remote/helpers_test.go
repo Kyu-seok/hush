@@ -1,0 +1,157 @@
+package remote_test
+
+import (
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/Kyu-seok/hush/internal/audio"
+	"github.com/Kyu-seok/hush/internal/remote"
+)
+
+// remoteUnderTest drives a Remote over a fake audio port through its public
+// Update and View, the way Bubble Tea would.
+type remoteUnderTest struct {
+	t     *testing.T
+	fake  *audio.Fake
+	model tea.Model
+}
+
+// openRemote builds a Remote over a fake in the given state and sends it a
+// window size, as Bubble Tea does at startup.
+func openRemote(t *testing.T, state audio.State, width, height int) *remoteUnderTest {
+	t.Helper()
+	fake := audio.NewFake(state)
+	r := &remoteUnderTest{t: t, fake: fake, model: remote.New(fake)}
+	r.resize(width, height)
+	return r
+}
+
+// send delivers one message and reports whether the model asked to quit.
+// Only call it with messages whose Cmd is safe to run at once (the sync tick's
+// Cmd sleeps, so ticks go through sendTick).
+func (r *remoteUnderTest) send(msg tea.Msg) (quit bool) {
+	r.t.Helper()
+	var cmd tea.Cmd
+	r.model, cmd = r.model.Update(msg)
+	if cmd == nil {
+		return false
+	}
+	_, quit = cmd().(tea.QuitMsg)
+	return quit
+}
+
+func (r *remoteUnderTest) resize(width, height int) {
+	r.t.Helper()
+	r.send(tea.WindowSizeMsg{Width: width, Height: height})
+}
+
+// sendKey sends a key press by its Bubble Tea name ("up", "ctrl+c", "enter",
+// "esc", or a single character such as "k" or "+") and reports whether the
+// model asked to quit.
+func (r *remoteUnderTest) sendKey(name string) (quit bool) {
+	r.t.Helper()
+	return r.send(keyPress(r.t, name))
+}
+
+// sendPaste sends text the way a bracketed paste arrives, and reports whether
+// any of the three messages made the model ask to quit.
+func (r *remoteUnderTest) sendPaste(text string) (quit bool) {
+	r.t.Helper()
+	for _, msg := range []tea.Msg{tea.PasteStartMsg{}, tea.PasteMsg{Content: text}, tea.PasteEndMsg{}} {
+		if r.send(msg) {
+			quit = true
+		}
+	}
+	return quit
+}
+
+// sendTick delivers one sync tick. It checks that the tick re-arms itself
+// (returns a Cmd) without running that Cmd, which would sleep.
+func (r *remoteUnderTest) sendTick() {
+	r.t.Helper()
+	var cmd tea.Cmd
+	r.model, cmd = r.model.Update(remote.SyncMsg{})
+	if cmd == nil {
+		r.t.Fatal("sync tick did not schedule the next one")
+	}
+}
+
+func (r *remoteUnderTest) view() tea.View {
+	return r.model.View()
+}
+
+// screen is the rendered view as plain text, ANSI stripped.
+func (r *remoteUnderTest) screen() string {
+	return ansi.Strip(r.view().Content)
+}
+
+// screenLines is the plain-text screen split into rows.
+func (r *remoteUnderTest) screenLines() []string {
+	return strings.Split(r.screen(), "\n")
+}
+
+// layout is the layout the view was rendered from.
+func (r *remoteUnderTest) layout() remote.Layout {
+	return r.model.(remote.Model).Layout()
+}
+
+// cells returns the plain text inside a control's rectangle, one string per
+// row. It fails the test if the control has no rectangle.
+func (r *remoteUnderTest) cells(c remote.Control) []string {
+	r.t.Helper()
+	rect := r.layout().Rect(c)
+	if rect.W <= 0 || rect.H <= 0 {
+		r.t.Fatalf("control %v has no cells in the layout", c)
+	}
+	lines := r.screenLines()
+	var rows []string
+	for y := rect.Y; y < rect.Y+rect.H; y++ {
+		line := ""
+		if y < len(lines) {
+			line = lines[y]
+		}
+		rows = append(rows, cut(line, rect.X, rect.W))
+	}
+	return rows
+}
+
+// cut returns w display cells of line starting at cell x, padding with spaces.
+// The Remote draws single-width characters only.
+func cut(line string, x, w int) string {
+	runes := []rune(line)
+	var b strings.Builder
+	for i := x; i < x+w; i++ {
+		if i < len(runes) {
+			b.WriteRune(runes[i])
+		} else {
+			b.WriteByte(' ')
+		}
+	}
+	return b.String()
+}
+
+func keyPress(t *testing.T, name string) tea.KeyPressMsg {
+	t.Helper()
+	named := map[string]tea.KeyPressMsg{
+		"up":     {Code: tea.KeyUp},
+		"down":   {Code: tea.KeyDown},
+		"left":   {Code: tea.KeyLeft},
+		"right":  {Code: tea.KeyRight},
+		"enter":  {Code: tea.KeyEnter},
+		"esc":    {Code: tea.KeyEscape},
+		"space":  {Code: tea.KeySpace, Text: " "},
+		"ctrl+c": {Code: 'c', Mod: tea.ModCtrl},
+	}
+	if k, ok := named[name]; ok {
+		return k
+	}
+	if utf8.RuneCountInString(name) != 1 {
+		t.Fatalf("unknown key %q", name)
+	}
+	r, _ := utf8.DecodeRuneInString(name)
+	return tea.KeyPressMsg{Code: r, Text: name}
+}
