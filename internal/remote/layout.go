@@ -175,6 +175,9 @@ const (
 	wideFixedWidth  = margin + stepWidth + buttonGap + numberSlotWidth + buttonGap +
 		buttonGap + stepWidth + buttonGap + muteWidth + margin
 	minWideBarWidth = 10
+	// maxBarWidth is one cell per Volume from 0 to 100: a wider bar would be
+	// no finer, so on a very wide terminal the row is centred instead.
+	maxBarWidth = 101
 )
 
 // tooSmallHint is the hint the too-small view shows under the Volume.
@@ -244,7 +247,8 @@ func (l *Layout) arrangeWide(s audio.State) {
 	y := wideBodyY + (l.Height-wideMinHeight)/2
 	rowY := y + (digitHeight-buttonRows)/2 // the buttons and bar sit level with the number's middle
 
-	x := margin
+	barW := min(l.Width-wideFixedWidth, maxBarWidth)
+	x := margin + (l.Width-wideFixedWidth-barW)/2
 	l.rects[MinusButton] = Rect{X: x, Y: rowY, W: stepWidth, H: buttonRows}
 	x += stepWidth + buttonGap
 
@@ -258,7 +262,6 @@ func (l *Layout) arrangeWide(s audio.State) {
 	}
 	x += numberSlotWidth + buttonGap
 
-	barW := l.Width - wideFixedWidth
 	l.rects[VolumeBar] = Rect{X: x, Y: rowY, W: barW, H: wideBarHeight}
 	x += barW + buttonGap
 
