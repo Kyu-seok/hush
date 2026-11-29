@@ -92,12 +92,12 @@ func TestAudioFailureIsShownAndClearsOnRecovery(t *testing.T) {
 }
 
 func TestResizeRedrawsAtTheNewSize(t *testing.T) {
-	r := openRemote(t, audio.Speakers(50, false), 40, 20)
-	r.resize(60, 20)
-	if got := r.layout().Width; got != 60 {
-		t.Errorf("layout width after resize = %d, want 60", got)
+	r := openRemote(t, audio.Speakers(50, false), 30, 20)
+	r.resize(48, 20)
+	if got := r.layout().Width; got != 48 {
+		t.Errorf("layout width after resize = %d, want 48", got)
 	}
-	if got := len([]rune(r.cells(remote.VolumeBar)[0])); got <= 36 {
+	if got := len([]rune(r.cells(remote.VolumeBar)[0])); got <= 26 {
 		t.Errorf("the Volume bar should widen with the terminal, got %d cells", got)
 	}
 	var _ tea.Msg = remote.SyncMsg{}

@@ -23,7 +23,6 @@ var (
 	disabledStyle = lipgloss.NewStyle().Faint(true).Foreground(lipgloss.BrightBlack)
 	muteStyle     = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
-			Width(muteWidth).Height(muteHeight).
 			Align(lipgloss.Center)
 	buttonStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
@@ -62,25 +61,42 @@ func (m Model) View() tea.View {
 		return v
 	}
 	l := m.Layout()
-	layers := []*lipgloss.Layer{
-		place(l.Rect(DeviceName), deviceStyle.Render(ansi.Truncate(m.state.Device, l.Rect(DeviceName).W, "..."))),
-		place(l.Rect(VolumeNumber), m.volumeNumber(l)),
-		place(l.Rect(VolumeBar), m.volumeBar(l)),
-		place(l.Rect(MuteButton), m.muteButton(l)),
-		place(l.Rect(MinusButton), button(l, MinusButton, minusLabel)),
-		place(l.Rect(PlusButton), button(l, PlusButton, plusLabel)),
-		place(l.Rect(QuitButton), button(l, QuitButton, quitLabel)),
+	draw := map[Control]func() string{
+		DeviceName:   func() string { return deviceStyle.Render(ansi.Truncate(m.state.Device, l.Rect(DeviceName).W, "...")) },
+		VolumeNumber: func() string { return m.volumeNumber(l) },
+		VolumeBar:    func() string { return m.volumeBar(l) },
+		MuteButton:   func() string { return m.muteButton(l) },
+		MinusButton:  func() string { return button(l, MinusButton, minusLabel) },
+		PlusButton:   func() string { return button(l, PlusButton, plusLabel) },
+		QuitButton:   func() string { return button(l, QuitButton, quitLabel) },
+		KeyHint:      func() string { return m.keyHint(l) },
 	}
-	hint := hintStyle.Render(ansi.Truncate(keyHint, l.Rect(KeyHint).W, ""))
-	if m.err != nil {
-		hint = errorStyle.Render(ansi.Truncate("hush: "+m.err.Error(), l.Rect(KeyHint).W, "..."))
+	// Only the controls the layout has room for are drawn: the too-small
+	// view has no buttons.
+	var layers []*lipgloss.Layer
+	for c := range numControls {
+		if r := l.Rect(c); !r.Empty() {
+			layers = append(layers, place(r, draw[c]()))
+		}
 	}
-	layers = append(layers, place(l.Rect(KeyHint), hint))
 
 	canvas := lipgloss.NewCanvas(m.width, m.height)
 	canvas.Compose(lipgloss.NewCompositor(layers...))
 	v.SetContent(canvas.Render())
 	return v
+}
+
+// keyHint is the key hint, the "pane too small" hint, or the last failure
+// talking to the audio port.
+func (m Model) keyHint(l Layout) string {
+	w := l.Rect(KeyHint).W
+	if m.err != nil {
+		return errorStyle.Render(ansi.Truncate("hush: "+m.err.Error(), w, "..."))
+	}
+	if l.Variant() == TooSmall {
+		return hintStyle.Render(ansi.Truncate(tooSmallHint, w, ""))
+	}
+	return hintStyle.Render(ansi.Truncate(keyHint, w, ""))
 }
 
 func place(r Rect, content string) *lipgloss.Layer {
@@ -102,6 +118,8 @@ func volumeBar(volume int, r Rect) string {
 // muteButton is MUTE, inverted MUTED while Mute is on, or a grey MUTE when
 // the Output device has no Mute.
 func (m Model) muteButton(l Layout) string {
+	r := l.Rect(MuteButton)
+	muteStyle := muteStyle.Width(r.W).Height(r.H)
 	if !l.Enabled(MuteButton) {
 		return muteStyle.Inherit(disabledStyle).BorderForeground(lipgloss.BrightBlack).Render("MUTE")
 	}
@@ -114,8 +132,19 @@ func (m Model) muteButton(l Layout) string {
 // volumeNumber is the Volume as large digits, or "volume fixed by device" in
 // grey when the Output device is a Fixed-volume device.
 func (m Model) volumeNumber(l Layout) string {
-	if !l.Enabled(VolumeNumber) {
-		return disabledStyle.Render(ansi.Truncate(fixedNotice, l.Rect(VolumeNumber).W, "..."))
+	r := l.Rect(VolumeNumber)
+	switch {
+	case l.Variant() == TooSmall:
+		text := ansi.Truncate(tooSmallVolumeText(m.state), r.W, "")
+		if !l.Enabled(VolumeNumber) {
+			return disabledStyle.Render(text)
+		}
+		return text
+	case !l.Enabled(VolumeNumber) && r.H > 1:
+		// Wrapped over the rows the layout gives it.
+		return disabledStyle.Width(r.W).MaxHeight(r.H).Align(lipgloss.Center).Render(fixedNotice)
+	case !l.Enabled(VolumeNumber):
+		return disabledStyle.Render(ansi.Truncate(fixedNotice, r.W, "..."))
 	}
 	return bigNumber(m.state.Volume)
 }

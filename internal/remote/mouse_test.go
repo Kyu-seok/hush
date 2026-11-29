@@ -28,9 +28,9 @@ var allControls = []remote.Control{
 	remote.MinusButton, remote.PlusButton, remote.QuitButton,
 }
 
-// sizes the button tests run at: the size the tickets check by hand, and a
-// narrower phone-sized one.
-var sizes = [][2]int{{40, 20}, {30, 16}}
+// sizes the button tests run at: every narrow and wide size (see
+// layout_test.go).
+var sizes = append(append([][2]int{}, narrowSizes...), wideSizes...)
 
 func TestViewTurnsOnCellMotionMouseReporting(t *testing.T) {
 	r := openRemote(t, audio.Speakers(30, false), 40, 20)
@@ -265,24 +265,27 @@ func TestPressesJustOutsideEachButtonChangeNothing(t *testing.T) {
 // sets the Volume.)
 func TestPressesOffTheButtonsChangeNothing(t *testing.T) {
 	for _, size := range sizes {
-		l := openRemote(t, audio.Speakers(50, false), size[0], size[1]).layout()
+		r := openRemote(t, audio.Speakers(50, false), size[0], size[1])
+		l := r.layout()
+		before := r.screen()
 		for y := range size[1] {
 			for x := range size[0] {
 				if c, ok := l.At(x, y); ok && (isButton(c) || c == remote.VolumeBar) {
 					continue
 				}
-				r := openRemote(t, audio.Speakers(50, false), size[0], size[1])
-				before := r.screen()
 				if r.sendPress(x, y, tea.MouseLeft) {
 					t.Errorf("%dx%d: press at (%d, %d) quit the Remote", size[0], size[1], x, y)
 				}
+				r.sendRelease(x, y, tea.MouseLeft)
 				if s := r.fake.Current(); s != audio.Speakers(50, false) {
-					t.Errorf("%dx%d: press at (%d, %d) changed the state to %+v", size[0], size[1], x, y, s)
-				}
-				if r.screen() != before {
-					t.Errorf("%dx%d: press at (%d, %d) changed the view", size[0], size[1], x, y)
+					t.Fatalf("%dx%d: press at (%d, %d) changed the state to %+v", size[0], size[1], x, y, s)
 				}
 			}
+		}
+		// Rendering at every cell is slow at the larger sizes, so the view is
+		// compared once, after every press.
+		if r.screen() != before {
+			t.Errorf("%dx%d: presses off the buttons changed the view", size[0], size[1])
 		}
 	}
 }

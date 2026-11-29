@@ -6,13 +6,6 @@ import "github.com/Kyu-seok/hush/internal/audio"
 // device. It matches the Commands' wording (audio.ErrVolumeFixed).
 var fixedNotice = audio.ErrVolumeFixed.Error()
 
-// fixedNoticeRect is where fixedNotice goes: one row, centred on the middle
-// row of the large number's area, cut to the terminal's width.
-func fixedNoticeRect(width int) Rect {
-	w := min(len(fixedNotice), max(width-2, 1))
-	return Rect{X: centred(width, w), Y: 2 + digitHeight/2, W: w, H: 1}
-}
-
 // Enabled reports whether control c does anything for an Output device in
 // state s. A disabled control is drawn greyed out and must ignore keys and
 // taps: the Volume number and bar (and the − / + buttons) on a Fixed-volume
