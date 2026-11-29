@@ -46,6 +46,9 @@ func init() {
 		{name: "set", args: "N", summary: "set the Volume to N (0-100)", run: set},
 		{name: "up", args: "[N]", summary: "raise the Volume by N (default 5)", run: change(+1)},
 		{name: "down", args: "[N]", summary: "lower the Volume by N (default 5)", run: change(-1)},
+		{name: "mute", summary: "turn Mute on", run: noArgs(setMute(true))},
+		{name: "unmute", summary: "turn Mute off", run: noArgs(setMute(false))},
+		{name: "toggle", summary: "flip Mute", run: noArgs(toggle)},
 		{name: "help", summary: "show this help (also -h, --help)", run: noArgs(help)},
 		{name: "version", summary: "print the version", run: noArgs(printVersion)},
 	}
@@ -198,4 +201,29 @@ func setVolume(port audio.Port, next func(current int) int) error {
 		return fmt.Errorf("%w (%s)", audio.ErrVolumeFixed, s.Device)
 	}
 	return port.SetVolume(next(s.Volume))
+}
+
+// setMute returns a Command that turns Mute on or off. The Volume is left
+// alone: Mute and the Volume are independent.
+func setMute(muted bool) func(env) error {
+	return func(e env) error {
+		return changeMute(e, func(bool) bool { return muted })
+	}
+}
+
+func toggle(e env) error {
+	return changeMute(e, func(muted bool) bool { return !muted })
+}
+
+// changeMute sets Mute to next(current Mute), failing with the Output
+// device's name when it has no Mute.
+func changeMute(e env, next func(muted bool) bool) error {
+	s, err := e.port.State()
+	if err != nil {
+		return err
+	}
+	if !s.MuteSupported {
+		return fmt.Errorf("%w (%s)", audio.ErrMuteUnsupported, s.Device)
+	}
+	return e.port.SetMute(next(s.Muted))
 }
