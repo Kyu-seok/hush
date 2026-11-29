@@ -6,7 +6,8 @@ hush ships from source: the Homebrew formula in
 module version. A release is a tag plus a formula bump.
 
 1. **Tag** a commit that is on `main` (the gate passes there: `gofmt -l .`
-   prints nothing, `go vet ./...` and `go test ./...` pass):
+   prints nothing, `go vet ./...` and `go test ./...` pass). Use an annotated
+   tag:
 
    ```sh
    git tag -a v0.0.2 -m "hush v0.0.2"
@@ -35,7 +36,15 @@ module version. A release is a tag plus a formula bump.
    hush version                                    # hush v0.0.2
    brew test Kyu-seok/tap/hush
    brew audit --strict --online Kyu-seok/tap/hush
+   brew developer off                              # audit turns developer mode on
+   GOBIN=/tmp/hush-check go install github.com/Kyu-seok/hush@v0.0.2
+   /tmp/hush-check/hush version                    # hush v0.0.2
    ```
+
+   `brew audit` refuses a formula from a tap you haven't trusted: run
+   `brew trust --formula kyu-seok/tap/hush` once per machine. A new tag can
+   take a few minutes to reach proxy.golang.org; `GOPROXY=direct` skips it.
+   `GOBIN` keeps that binary from shadowing the Homebrew one.
 
 ## How the version gets in
 
