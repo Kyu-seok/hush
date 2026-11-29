@@ -3,6 +3,7 @@ package commands_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -53,7 +54,7 @@ func TestStatus(t *testing.T) {
 }
 
 func TestAudioFailureExits1(t *testing.T) {
-	for _, cmd := range []string{"get", "status"} {
+	for _, cmd := range []string{"get", "status", "mute", "unmute", "toggle"} {
 		t.Run(cmd, func(t *testing.T) {
 			fake := audio.NewFake(audio.Speakers(30, false))
 			fake.Fail(errors.New("no default output device"))
@@ -101,7 +102,7 @@ func listedCommands(usage string) []string {
 func TestHelpListsExactlyTheCommandsThatExist(t *testing.T) {
 	port := audio.NewFake(audio.Speakers(30, false))
 	listed := listedCommands(run(t, port, "help").stdout)
-	want := []string{"get", "status", "help", "version"}
+	want := []string{"get", "status", "mute", "unmute", "toggle", "help", "version"}
 	if !slices.Equal(listed, want) {
 		t.Fatalf("help lists %q, want %q", listed, want)
 	}
@@ -132,6 +133,9 @@ func TestUsageErrorsExit2(t *testing.T) {
 		{"status with an argument", []string{"status", "x"}, "status takes no arguments"},
 		{"version with an argument", []string{"version", "x"}, "version takes no arguments"},
 		{"help with an argument", []string{"help", "x"}, "help takes no arguments"},
+		{"mute with an argument", []string{"mute", "x"}, "mute takes no arguments"},
+		{"unmute with an argument", []string{"unmute", "x"}, "unmute takes no arguments"},
+		{"toggle with an argument", []string{"toggle", "x"}, "toggle takes no arguments"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -144,5 +148,74 @@ func TestUsageErrorsExit2(t *testing.T) {
 				t.Errorf("state changed to %+v", fake.Current())
 			}
 		})
+	}
+}
+
+func TestMuteAndUnmuteSetMuteAndLeaveTheVolume(t *testing.T) {
+	tests := []struct {
+		cmd       string
+		start     bool
+		wantMuted bool
+	}{
+		{"mute", false, true},
+		{"mute", true, true},
+		{"unmute", true, false},
+		{"unmute", false, false},
+	}
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%s when muted=%v", tt.cmd, tt.start), func(t *testing.T) {
+			fake := audio.NewFake(audio.Speakers(40, tt.start))
+			r := run(t, fake, tt.cmd)
+			if r.code != 0 || r.stdout != "" || r.stderr != "" {
+				t.Fatalf("got %+v, want code 0, no output", r)
+			}
+			if got, want := fake.Current(), audio.Speakers(40, tt.wantMuted); got != want {
+				t.Fatalf("state %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestToggleFlipsMuteAndLeavesTheVolume(t *testing.T) {
+	fake := audio.NewFake(audio.Speakers(40, false))
+	for _, wantMuted := range []bool{true, false} {
+		r := run(t, fake, "toggle")
+		if r.code != 0 || r.stdout != "" || r.stderr != "" {
+			t.Fatalf("got %+v, want code 0, no output", r)
+		}
+		if got, want := fake.Current(), audio.Speakers(40, wantMuted); got != want {
+			t.Fatalf("state %+v, want %+v", got, want)
+		}
+	}
+}
+
+func TestMuteCommandsOnDeviceWithoutMuteFail(t *testing.T) {
+	for _, cmd := range []string{"mute", "unmute", "toggle"} {
+		t.Run(cmd, func(t *testing.T) {
+			start := audio.FixedVolume("USB DAC", false)
+			fake := audio.NewFake(start)
+			r := run(t, fake, cmd)
+			if r.code != 1 || r.stdout != "" || r.stderr != "hush: mute not supported by device (USB DAC)\n" {
+				t.Fatalf("got %+v, want code 1, no stdout, \"mute not supported by device (USB DAC)\" on stderr", r)
+			}
+			if fake.Current() != start {
+				t.Errorf("state changed to %+v", fake.Current())
+			}
+		})
+	}
+}
+
+func TestMuteCommandsWorkOnFixedVolumeDevice(t *testing.T) {
+	fake := audio.NewFake(audio.FixedVolume("DELL U2720Q", true))
+	for _, step := range []struct {
+		cmd       string
+		wantMuted bool
+	}{{"mute", true}, {"unmute", false}, {"toggle", true}} {
+		if r := run(t, fake, step.cmd); r.code != 0 || r.stdout != "" || r.stderr != "" {
+			t.Fatalf("%s: got %+v, want code 0, no output", step.cmd, r)
+		}
+		if fake.Current().Muted != step.wantMuted {
+			t.Fatalf("after %s: muted=%v, want %v", step.cmd, fake.Current().Muted, step.wantMuted)
+		}
 	}
 }

@@ -42,6 +42,9 @@ func init() {
 	commandList = []command{
 		{name: "get", summary: "print the Volume (0-100)", run: noArgs(get)},
 		{name: "status", summary: "print the Volume, Mute and Output device", run: noArgs(status)},
+		{name: "mute", summary: "turn Mute on", run: noArgs(setMute(true))},
+		{name: "unmute", summary: "turn Mute off", run: noArgs(setMute(false))},
+		{name: "toggle", summary: "flip Mute", run: noArgs(toggle)},
 		{name: "help", summary: "show this help (also -h, --help)", run: noArgs(help)},
 		{name: "version", summary: "print the version", run: noArgs(printVersion)},
 	}
@@ -146,4 +149,29 @@ func statusLine(s audio.State) string {
 		}
 	}
 	return volume + " · " + mute + " · " + s.Device
+}
+
+// setMute returns a Command that turns Mute on or off. The Volume is left
+// alone: Mute and the Volume are independent.
+func setMute(muted bool) func(env) error {
+	return func(e env) error {
+		return changeMute(e, func(bool) bool { return muted })
+	}
+}
+
+func toggle(e env) error {
+	return changeMute(e, func(muted bool) bool { return !muted })
+}
+
+// changeMute sets Mute to next(current Mute), failing with the Output
+// device's name when it has no Mute.
+func changeMute(e env, next func(muted bool) bool) error {
+	s, err := e.port.State()
+	if err != nil {
+		return err
+	}
+	if !s.MuteSupported {
+		return fmt.Errorf("%w (%s)", audio.ErrMuteUnsupported, s.Device)
+	}
+	return e.port.SetMute(next(s.Muted))
 }
