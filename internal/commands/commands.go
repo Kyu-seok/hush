@@ -103,7 +103,7 @@ func noArgs(run func(env) error) func(env) error {
 func usage() string {
 	var b strings.Builder
 	b.WriteString("hush: volume control for macOS, built for touch\n\n")
-	b.WriteString("Usage:\n  hush <command> [arguments]\n\nCommands:\n")
+	b.WriteString("Usage:\n  hush                        open the Remote\n  hush <command> [arguments]  run a Command\n\nCommands:\n")
 	for _, c := range commandList {
 		fmt.Fprintf(&b, "  %-14s %s\n", strings.TrimSpace(c.name+" "+c.args), c.summary)
 	}

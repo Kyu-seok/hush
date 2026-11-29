@@ -87,6 +87,21 @@ func TestHelpSpellingsPrintTheSameUsage(t *testing.T) {
 	}
 }
 
+func TestHelpSaysNoArgumentsOpensTheRemote(t *testing.T) {
+	r := run(t, audio.NewFake(audio.Speakers(30, false)), "help")
+	_, usageSection, _ := strings.Cut(r.stdout, "Usage:\n")
+	usageSection, _, _ = strings.Cut(usageSection, "\n\n")
+	found := false
+	for _, line := range strings.Split(usageSection, "\n") {
+		if f := strings.Fields(line); len(f) > 1 && f[0] == "hush" && strings.Contains(line, "Remote") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("the usage should say that hush with no arguments opens the Remote:\n%s", r.stdout)
+	}
+}
+
 // listedCommands returns the Command names in the usage's "Commands:" section.
 func listedCommands(usage string) []string {
 	var names []string

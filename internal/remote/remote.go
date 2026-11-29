@@ -4,6 +4,7 @@ package remote
 
 import (
 	"errors"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -39,7 +40,17 @@ func (m *Model) refresh() {
 
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
-	return nil
+	return syncTick()
+}
+
+// SyncInterval is how often the Remote re-reads the state, so changes made
+// elsewhere (the Mac's keyboard, a Command, another app) show up.
+const SyncInterval = time.Second
+
+// syncTick schedules the next sync tick. Each tick schedules the one after,
+// so there is only ever one pending.
+func syncTick() tea.Cmd {
+	return tea.Tick(SyncInterval, func(time.Time) tea.Msg { return SyncMsg{} })
 }
 
 // Update implements tea.Model.
@@ -49,7 +60,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
 		return m.key(msg)
+	case SyncMsg:
+		m.refresh()
+		return m, syncTick()
 	}
+	// Anything else, including pasted text (tea.PasteMsg), is ignored:
+	// Moshi binds double-tap to paste.
 	return m, nil
 }
 
@@ -88,3 +104,10 @@ func (m Model) Layout() Layout {
 // SyncMsg is the sync tick: on it the Remote re-reads the full state from the
 // audio port.
 type SyncMsg struct{}
+
+// Run opens the Remote over port in the terminal and returns when it quits.
+// Bubble Tea restores the terminal on the way out.
+func Run(port audio.Port) error {
+	_, err := tea.NewProgram(New(port)).Run()
+	return err
+}

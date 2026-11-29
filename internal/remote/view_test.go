@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Kyu-seok/hush/internal/audio"
 	"github.com/Kyu-seok/hush/internal/remote"
@@ -35,7 +36,7 @@ func TestViewTruncatesALongOutputDeviceName(t *testing.T) {
 	state.Device = "A Very Long Output Device Name That Does Not Fit"
 	r := openRemote(t, state, 30, 20)
 	for i, line := range r.screenLines() {
-		if n := len([]rune(line)); n > 30 {
+		if n := ansi.StringWidth(line); n > 30 {
 			t.Errorf("line %d is %d cells wide, terminal is 30: %q", i, n, line)
 		}
 	}
@@ -45,6 +46,22 @@ func TestViewTruncatesALongOutputDeviceName(t *testing.T) {
 }
 
 // The Volume is drawn as large digits, five rows tall.
+// macOS names the built-in speakers in the system language, e.g. Korean,
+// whose characters are two cells wide.
+func TestViewFitsAWideCharacterDeviceName(t *testing.T) {
+	state := audio.Speakers(30, false)
+	state.Device = "MacBook Air 스피커 스피커 스피커 스피커"
+	r := openRemote(t, state, 30, 20)
+	for i, line := range r.screenLines() {
+		if n := ansi.StringWidth(line); n > 30 {
+			t.Errorf("line %d is %d cells wide, terminal is 30: %q", i, n, line)
+		}
+	}
+	if !strings.Contains(r.screen(), "MacBook Air 스피커") {
+		t.Errorf("the start of the device name should show:\n%s", r.screen())
+	}
+}
+
 func TestViewShowsTheVolumeAsALargeNumber(t *testing.T) {
 	tests := []struct {
 		volume int
@@ -185,7 +202,7 @@ func TestNoLineExceedsTheTerminalWidthOrHeight(t *testing.T) {
 			t.Errorf("%dx%d: %d rows rendered", size[0], size[1], len(lines))
 		}
 		for i, line := range lines {
-			if n := len([]rune(line)); n > size[0] {
+			if n := ansi.StringWidth(line); n > size[0] {
 				t.Errorf("%dx%d: row %d is %d cells wide: %q", size[0], size[1], i, n, line)
 			}
 		}
