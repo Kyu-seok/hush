@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/Kyu-seok/hush/internal/audio"
@@ -42,6 +43,9 @@ func init() {
 	commandList = []command{
 		{name: "get", summary: "print the Volume (0-100)", run: noArgs(get)},
 		{name: "status", summary: "print the Volume, Mute and Output device", run: noArgs(status)},
+		{name: "set", args: "N", summary: "set the Volume to N (0-100)", run: set},
+		{name: "up", args: "[N]", summary: "raise the Volume by N (default 5)", run: change(+1)},
+		{name: "down", args: "[N]", summary: "lower the Volume by N (default 5)", run: change(-1)},
 		{name: "help", summary: "show this help (also -h, --help)", run: noArgs(help)},
 		{name: "version", summary: "print the version", run: noArgs(printVersion)},
 	}
@@ -146,4 +150,52 @@ func statusLine(s audio.State) string {
 		}
 	}
 	return volume + " · " + mute + " · " + s.Device
+}
+
+// Step is how much up and down change the Volume when given no N.
+const Step = 5
+
+// set sets the Volume to its one argument, 0-100.
+func set(e env) error {
+	if len(e.args) != 1 {
+		return usageErrorf("set takes one argument, a Volume from 0 to 100")
+	}
+	n, err := strconv.Atoi(e.args[0])
+	if err != nil || n < 0 || n > 100 {
+		return usageErrorf("set: %q is not a Volume from 0 to 100", e.args[0])
+	}
+	return setVolume(e.port, func(int) int { return n })
+}
+
+// change returns the up (sign +1) or down (sign -1) Command: it changes the
+// Volume by its optional argument N (default Step), clamping to 0-100.
+func change(sign int) func(env) error {
+	return func(e env) error {
+		by := Step
+		switch len(e.args) {
+		case 0:
+		case 1:
+			n, err := strconv.Atoi(e.args[0])
+			if err != nil || n < 0 {
+				return usageErrorf("%s: %q is not a whole number of 0 or more", e.name, e.args[0])
+			}
+			by = n
+		default:
+			return usageErrorf("%s takes at most one argument, the amount to change the Volume by", e.name)
+		}
+		return setVolume(e.port, func(v int) int { return min(max(v+sign*by, 0), 100) })
+	}
+}
+
+// setVolume reads the current Volume, then sets it to next(current). It fails
+// with ErrVolumeFixed, naming the device, on a Fixed-volume device.
+func setVolume(port audio.Port, next func(current int) int) error {
+	s, err := port.State()
+	if err != nil {
+		return err
+	}
+	if !s.VolumeSettable {
+		return fmt.Errorf("%w (%s)", audio.ErrVolumeFixed, s.Device)
+	}
+	return port.SetVolume(next(s.Volume))
 }

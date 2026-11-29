@@ -3,7 +3,9 @@ package commands_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -101,12 +103,14 @@ func listedCommands(usage string) []string {
 func TestHelpListsExactlyTheCommandsThatExist(t *testing.T) {
 	port := audio.NewFake(audio.Speakers(30, false))
 	listed := listedCommands(run(t, port, "help").stdout)
-	want := []string{"get", "status", "help", "version"}
+	want := []string{"get", "status", "set", "up", "down", "help", "version"}
 	if !slices.Equal(listed, want) {
 		t.Fatalf("help lists %q, want %q", listed, want)
 	}
+	// Arguments that make a listed Command succeed; the rest need none.
+	exampleArgs := map[string][]string{"set": {"40"}}
 	for _, name := range listed {
-		if r := run(t, port, name); r.code != 0 {
+		if r := run(t, port, append([]string{name}, exampleArgs[name]...)...); r.code != 0 {
 			t.Errorf("listed Command %q exits %d: %+v", name, r.code, r)
 		}
 	}
@@ -142,6 +146,115 @@ func TestUsageErrorsExit2(t *testing.T) {
 			}
 			if fake.Current() != audio.Speakers(30, false) {
 				t.Errorf("state changed to %+v", fake.Current())
+			}
+		})
+	}
+}
+
+func TestSetSetsTheVolume(t *testing.T) {
+	for n := 0; n <= 100; n++ {
+		fake := audio.NewFake(audio.Speakers(30, true))
+		r := run(t, fake, "set", strconv.Itoa(n))
+		if r.code != 0 || r.stdout != "" || r.stderr != "" {
+			t.Fatalf("set %d: got %+v, want code 0 and no output", n, r)
+		}
+		if got := fake.Current(); got != audio.Speakers(n, true) {
+			t.Fatalf("set %d: state %+v, want Volume %d and Mute unchanged", n, got, n)
+		}
+	}
+}
+
+func TestUpAndDownChangeTheVolume(t *testing.T) {
+	tests := []struct {
+		args []string
+		from int
+		want int
+	}{
+		{[]string{"up"}, 30, 35},
+		{[]string{"down"}, 30, 25},
+		{[]string{"up", "12"}, 30, 42},
+		{[]string{"down", "12"}, 30, 18},
+		{[]string{"up", "0"}, 30, 30},
+		{[]string{"up"}, 98, 100},
+		{[]string{"up", "500"}, 30, 100},
+		{[]string{"up"}, 100, 100},
+		{[]string{"down"}, 3, 0},
+		{[]string{"down", "500"}, 30, 0},
+		{[]string{"down"}, 0, 0},
+	}
+	for _, tt := range tests {
+		for _, muted := range []bool{false, true} {
+			name := fmt.Sprintf("%s from %d, muted %v", strings.Join(tt.args, " "), tt.from, muted)
+			t.Run(name, func(t *testing.T) {
+				fake := audio.NewFake(audio.Speakers(tt.from, muted))
+				r := run(t, fake, tt.args...)
+				if r.code != 0 || r.stdout != "" || r.stderr != "" {
+					t.Fatalf("got %+v, want code 0 and no output", r)
+				}
+				if got := fake.Current(); got != audio.Speakers(tt.want, muted) {
+					t.Fatalf("state %+v, want Volume %d and Mute unchanged", got, tt.want)
+				}
+			})
+		}
+	}
+}
+
+func TestVolumeUsageErrorsExit2WithoutTouchingTheVolume(t *testing.T) {
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"set", "150"}, `"150" is not a Volume from 0 to 100`},
+		{[]string{"set", "101"}, `"101" is not a Volume from 0 to 100`},
+		{[]string{"set", "-1"}, `"-1" is not a Volume from 0 to 100`},
+		{[]string{"set", "abc"}, `"abc" is not a Volume from 0 to 100`},
+		{[]string{"set", "4.5"}, `"4.5" is not a Volume from 0 to 100`},
+		{[]string{"set"}, "set takes one argument"},
+		{[]string{"set", "1", "2"}, "set takes one argument"},
+		{[]string{"up", "abc"}, `up: "abc" is not a whole number`},
+		{[]string{"down", "abc"}, `down: "abc" is not a whole number`},
+		{[]string{"up", "-5"}, `up: "-5" is not a whole number of 0 or more`},
+		{[]string{"up", "1", "2"}, "up takes at most one argument"},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			fake := audio.NewFake(audio.Speakers(30, false))
+			r := run(t, fake, tt.args...)
+			if r.code != 2 || r.stdout != "" || !strings.Contains(r.stderr, tt.want) {
+				t.Fatalf("got %+v, want code 2, no stdout, %q on stderr", r, tt.want)
+			}
+			if fake.Current() != audio.Speakers(30, false) {
+				t.Errorf("state changed to %+v", fake.Current())
+			}
+		})
+	}
+}
+
+func TestVolumeCommandsOnFixedVolumeDeviceFail(t *testing.T) {
+	for _, args := range [][]string{{"set", "40"}, {"up"}, {"down"}, {"up", "10"}, {"down", "10"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			fixed := audio.FixedVolume("DELL U2720Q", true)
+			fixed.Muted = true
+			fake := audio.NewFake(fixed)
+			r := run(t, fake, args...)
+			if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, "volume fixed by device (DELL U2720Q)") {
+				t.Fatalf("got %+v, want code 1, no stdout, \"volume fixed by device (DELL U2720Q)\" on stderr", r)
+			}
+			if fake.Current() != fixed {
+				t.Errorf("state changed to %+v", fake.Current())
+			}
+		})
+	}
+}
+
+func TestVolumeCommandsReportAudioFailure(t *testing.T) {
+	for _, args := range [][]string{{"set", "40"}, {"up"}, {"down"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			fake := audio.NewFake(audio.Speakers(30, false))
+			fake.Fail(errors.New("no default output device"))
+			r := run(t, fake, args...)
+			if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, "no default output device") {
+				t.Fatalf("got %+v, want code 1, no stdout, the error on stderr", r)
 			}
 		})
 	}
