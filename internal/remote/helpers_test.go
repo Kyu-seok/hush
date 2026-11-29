@@ -57,6 +57,44 @@ func (r *remoteUnderTest) sendKey(name string) (quit bool) {
 	return r.send(keyPress(r.t, name))
 }
 
+// sendPress sends a mouse press of button at column x, row y (0-based, as
+// Bubble Tea reports them) and reports whether the model asked to quit.
+func (r *remoteUnderTest) sendPress(x, y int, button tea.MouseButton) (quit bool) {
+	r.t.Helper()
+	return r.send(tea.MouseClickMsg{X: x, Y: y, Button: button})
+}
+
+// sendRelease sends a mouse release of button at column x, row y and reports
+// whether the model asked to quit.
+func (r *remoteUnderTest) sendRelease(x, y int, button tea.MouseButton) (quit bool) {
+	r.t.Helper()
+	return r.send(tea.MouseReleaseMsg{X: x, Y: y, Button: button})
+}
+
+// tap is a left press and release in the middle of control c, the way a quick
+// tap arrives. It reports whether the press or the release made the model
+// ask to quit.
+func (r *remoteUnderTest) tap(c remote.Control) (quit bool) {
+	r.t.Helper()
+	x, y := r.centre(c)
+	quit = r.sendPress(x, y, tea.MouseLeft)
+	if r.sendRelease(x, y, tea.MouseLeft) {
+		quit = true
+	}
+	return quit
+}
+
+// centre is the middle cell of control c in the layout the view was rendered
+// from. It fails the test if the control has no cells.
+func (r *remoteUnderTest) centre(c remote.Control) (x, y int) {
+	r.t.Helper()
+	rect := r.layout().Rect(c)
+	if rect.Empty() {
+		r.t.Fatalf("control %v has no cells in the layout", c)
+	}
+	return rect.X + rect.W/2, rect.Y + rect.H/2
+}
+
 // sendPaste sends text the way a bracketed paste arrives, and reports whether
 // any of the three messages made the model ask to quit.
 func (r *remoteUnderTest) sendPaste(text string) (quit bool) {

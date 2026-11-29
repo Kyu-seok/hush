@@ -64,6 +64,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
 		return m.key(msg)
+	case tea.MouseClickMsg:
+		return m.press(msg.Mouse())
 	case SyncMsg:
 		m.refresh()
 		return m, syncTick()
@@ -84,6 +86,30 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "m":
 		m.act(adjust.Mute(m.port, adjust.Toggle))
 	case "q", "ctrl+c":
+		return m, tea.Quit
+	}
+	return m, nil
+}
+
+// press handles a mouse press. Controls act on press, not release, so they
+// work whether Moshi sends a quick tap or a press-and-hold; a held press
+// sends no more presses, so nothing repeats. Only the left button counts.
+func (m Model) press(mouse tea.Mouse) (tea.Model, tea.Cmd) {
+	if mouse.Button != tea.MouseLeft {
+		return m, nil
+	}
+	c, ok := m.Layout().At(mouse.X, mouse.Y)
+	if !ok {
+		return m, nil
+	}
+	switch c {
+	case MinusButton:
+		m.act(adjust.Volume(m.port, adjust.By(-commands.Step)))
+	case PlusButton:
+		m.act(adjust.Volume(m.port, adjust.By(+commands.Step)))
+	case MuteButton:
+		m.act(adjust.Mute(m.port, adjust.Toggle))
+	case QuitButton:
 		return m, tea.Quit
 	}
 	return m, nil
