@@ -71,6 +71,13 @@ func (r *remoteUnderTest) sendRelease(x, y int, button tea.MouseButton) (quit bo
 	return r.send(tea.MouseReleaseMsg{X: x, Y: y, Button: button})
 }
 
+// sendMotion sends mouse motion with button held at column x, row y, the way
+// cell motion reports a drag, and reports whether the model asked to quit.
+func (r *remoteUnderTest) sendMotion(x, y int, button tea.MouseButton) (quit bool) {
+	r.t.Helper()
+	return r.send(tea.MouseMotionMsg{X: x, Y: y, Button: button})
+}
+
 // tap is a left press and release in the middle of control c, the way a quick
 // tap arrives. It reports whether the press or the release made the model
 // ask to quit.

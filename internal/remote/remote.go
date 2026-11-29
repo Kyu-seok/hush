@@ -19,6 +19,7 @@ type Model struct {
 	state         audio.State
 	err           error // the last failure talking to the audio port, if any
 	width, height int
+	dragging      bool // a press on the Volume bar is held: motion sets the Volume
 }
 
 // New returns a Remote over port, showing the port's current state.
@@ -66,6 +67,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.key(msg)
 	case tea.MouseClickMsg:
 		return m.press(msg.Mouse())
+	case tea.MouseMotionMsg:
+		if m.dragging {
+			m.setFromBar(msg.Mouse().X)
+		}
+	case tea.MouseReleaseMsg:
+		// Any release ends a drag: the X10 fallback doesn't say which button.
+		m.dragging = false
 	case SyncMsg:
 		m.refresh()
 		return m, syncTick()
@@ -95,6 +103,7 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // work whether Moshi sends a quick tap or a press-and-hold; a held press
 // sends no more presses, so nothing repeats. Only the left button counts.
 func (m Model) press(mouse tea.Mouse) (tea.Model, tea.Cmd) {
+	m.dragging = false
 	if mouse.Button != tea.MouseLeft {
 		return m, nil
 	}
@@ -111,8 +120,18 @@ func (m Model) press(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 		m.act(adjust.Mute(m.port, adjust.Toggle))
 	case QuitButton:
 		return m, tea.Quit
+	case VolumeBar:
+		m.dragging = true
+		m.setFromBar(mouse.X)
 	}
 	return m, nil
+}
+
+// setFromBar sets the Volume from column x on the Volume bar, the way a press
+// or drag there does. Only the column counts, so a finger that drifts off the
+// bar's rows mid-drag still steers it, and columns past either end clamp.
+func (m *Model) setFromBar(x int) {
+	m.act(adjust.Volume(m.port, adjust.To(BarVolume(m.Layout().Rect(VolumeBar), x))))
 }
 
 // act records the result of a change and re-reads the state so the view
