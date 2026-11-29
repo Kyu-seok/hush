@@ -115,7 +115,7 @@ func help(e env) error {
 }
 
 func printVersion(e env) error {
-	fmt.Fprintf(e.stdout, "hush %s\n", version.Version)
+	fmt.Fprintf(e.stdout, "hush %s\n", version.String())
 	return nil
 }
 
