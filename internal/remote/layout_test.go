@@ -25,16 +25,16 @@ var (
 func TestLayoutIsChosenFromTheTerminalSize(t *testing.T) {
 	for _, tt := range []struct {
 		sizes [][2]int
-		want  remote.Variant
+		want  string
 	}{
-		{narrowSizes, remote.Narrow},
-		{wideSizes, remote.Wide},
-		{tooSmallSizes, remote.TooSmall},
+		{narrowSizes, narrowShape},
+		{wideSizes, wideShape},
+		{tooSmallSizes, tooSmallShape},
 	} {
 		for _, size := range tt.sizes {
 			for _, state := range []audio.State{audio.BuiltIn(0, false), audio.BuiltIn(100, true)} {
-				if got := remote.Arrange(size[0], size[1], state).Variant(); got != tt.want {
-					t.Errorf("%dx%d: %v layout, want %v", size[0], size[1], got, tt.want)
+				if got := openRemote(t, state, size[0], size[1]).shape(); got != tt.want {
+					t.Errorf("%dx%d: %s layout, want %s", size[0], size[1], got, tt.want)
 				}
 			}
 		}
@@ -45,17 +45,17 @@ func TestLayoutSwitchesOnEveryWindowSizeMessage(t *testing.T) {
 	r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	for _, step := range []struct {
 		w, h int
-		want remote.Variant
+		want string
 	}{
-		{100, 10, remote.Wide},
-		{40, 20, remote.Narrow},
-		{20, 10, remote.TooSmall},
-		{80, 24, remote.Wide},
-		{30, 19, remote.Narrow},
+		{100, 10, wideShape},
+		{40, 20, narrowShape},
+		{20, 10, tooSmallShape},
+		{80, 24, wideShape},
+		{30, 19, narrowShape},
 	} {
 		r.resize(step.w, step.h)
-		if got := r.layout().Variant(); got != step.want {
-			t.Errorf("after resizing to %dx%d: %v layout, want %v", step.w, step.h, got, step.want)
+		if got := r.shape(); got != step.want {
+			t.Errorf("after resizing to %dx%d: %s layout, want %s", step.w, step.h, got, step.want)
 		}
 	}
 }
@@ -68,31 +68,32 @@ func allSizes() [][2]int {
 func TestEveryControlIsOnScreenAndApartInNarrowAndWide(t *testing.T) {
 	for _, size := range append(append([][2]int{}, narrowSizes...), wideSizes...) {
 		for _, state := range []audio.State{audio.BuiltIn(100, true), audio.BuiltIn(5, false), audio.FixedVolume("DELL U2720Q", true)} {
-			l := remote.Arrange(size[0], size[1], state)
+			r := openRemote(t, state, size[0], size[1])
+			l, shape := r.layout(), r.shape()
 			for _, c := range allControls {
 				rect := l.Rect(c)
 				if rect.Empty() {
-					t.Errorf("%dx%d %v: %v has no cells", size[0], size[1], l.Variant(), c)
+					t.Errorf("%dx%d %v: %v has no cells", size[0], size[1], shape, c)
 					continue
 				}
 				if rect.X < 0 || rect.Y < 0 || rect.X+rect.W > size[0] || rect.Y+rect.H > size[1] {
-					t.Errorf("%dx%d %v: %v at %+v reaches past the screen", size[0], size[1], l.Variant(), c, rect)
+					t.Errorf("%dx%d %v: %v at %+v reaches past the screen", size[0], size[1], shape, c, rect)
 				}
 				for _, other := range allControls {
 					if other != c && overlap(rect, l.Rect(other)) {
-						t.Errorf("%dx%d %v: %v at %+v overlaps %v at %+v", size[0], size[1], l.Variant(), c, rect, other, l.Rect(other))
+						t.Errorf("%dx%d %v: %v at %+v overlaps %v at %+v", size[0], size[1], shape, c, rect, other, l.Rect(other))
 					}
 				}
 			}
 			minBar := 3
-			if l.Variant() == remote.Narrow {
+			if shape == narrowShape {
 				minBar = 2
 			}
 			if h := l.Rect(remote.VolumeBar).H; h < minBar {
-				t.Errorf("%dx%d %v: Volume bar is %d rows tall, want at least %d", size[0], size[1], l.Variant(), h, minBar)
+				t.Errorf("%dx%d %v: Volume bar is %d rows tall, want at least %d", size[0], size[1], shape, h, minBar)
 			}
 			if w := l.Rect(remote.VolumeBar).W; w < 10 {
-				t.Errorf("%dx%d %v: Volume bar is %d cells wide, want at least 10", size[0], size[1], l.Variant(), w)
+				t.Errorf("%dx%d %v: Volume bar is %d cells wide, want at least 10", size[0], size[1], shape, w)
 			}
 		}
 	}
@@ -100,7 +101,7 @@ func TestEveryControlIsOnScreenAndApartInNarrowAndWide(t *testing.T) {
 
 func TestNarrowLayoutStacksTheControls(t *testing.T) {
 	for _, size := range narrowSizes {
-		l := remote.Arrange(size[0], size[1], audio.BuiltIn(100, false))
+		l := openRemote(t, audio.BuiltIn(100, false), size[0], size[1]).layout()
 		top := l.Rect(remote.QuitButton)
 		number, bar := l.Rect(remote.VolumeNumber), l.Rect(remote.VolumeBar)
 		minus, plus, mute := l.Rect(remote.MinusButton), l.Rect(remote.PlusButton), l.Rect(remote.MuteButton)
@@ -121,7 +122,7 @@ func TestNarrowLayoutStacksTheControls(t *testing.T) {
 
 func TestWideLayoutPutsTheControlsInOneRow(t *testing.T) {
 	for _, size := range wideSizes {
-		l := remote.Arrange(size[0], size[1], audio.BuiltIn(100, false))
+		l := openRemote(t, audio.BuiltIn(100, false), size[0], size[1]).layout()
 		row := []remote.Control{remote.MinusButton, remote.VolumeNumber, remote.VolumeBar, remote.PlusButton, remote.MuteButton}
 		top := l.Rect(remote.QuitButton)
 		for i, c := range row {
@@ -145,9 +146,12 @@ func TestWideLayoutPutsTheControlsInOneRow(t *testing.T) {
 // The wide Volume bar keeps its place whatever the Volume, so a drag maps
 // columns to the same Volumes all the way through.
 func TestWideVolumeBarDoesNotMoveWithTheVolume(t *testing.T) {
-	want := remote.Arrange(100, 10, audio.BuiltIn(100, false)).Rect(remote.VolumeBar)
+	r := openRemote(t, audio.BuiltIn(100, false), 100, 10)
+	want := r.bar()
 	for _, v := range []int{0, 5, 50} {
-		if got := remote.Arrange(100, 10, audio.BuiltIn(v, false)).Rect(remote.VolumeBar); got != want {
+		r.fake.Set(audio.BuiltIn(v, false))
+		r.sendTick()
+		if got := r.bar(); got != want {
 			t.Errorf("Volume %d: bar at %+v, at Volume 100 it is at %+v", v, got, want)
 		}
 	}
@@ -249,7 +253,7 @@ func TestFixedVolumeNoticeShowsInNarrowAndWide(t *testing.T) {
 		r := openRemote(t, audio.FixedVolume("DELL U2720Q", true), size[0], size[1])
 		got := strings.Join(strings.Fields(strings.Join(r.cells(remote.VolumeNumber), " ")), " ")
 		if got != "volume fixed by device" {
-			t.Errorf("%dx%d %v: the Volume number's cells read %q, want \"volume fixed by device\"", size[0], size[1], r.layout().Variant(), got)
+			t.Errorf("%dx%d %s: the Volume number's cells read %q, want \"volume fixed by device\"", size[0], size[1], r.shape(), got)
 		}
 	}
 }
@@ -259,7 +263,7 @@ func TestTapsFollowTheLayoutAfterAResize(t *testing.T) {
 	r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	for _, size := range [][2]int{{100, 10}, {30, 19}, {80, 24}, {20, 10}, {45, 30}} {
 		r.resize(size[0], size[1])
-		if r.layout().Variant() == remote.TooSmall {
+		if r.shape() == tooSmallShape {
 			continue
 		}
 		before := r.fake.Current().Volume

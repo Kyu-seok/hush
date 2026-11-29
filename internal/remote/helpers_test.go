@@ -213,3 +213,45 @@ func keyPress(t *testing.T, name string) tea.KeyPressMsg {
 	r, _ := utf8.DecodeRuneInString(name)
 	return tea.KeyPressMsg{Code: r, Text: name}
 }
+
+// Layout shapes, as shape reads them.
+const (
+	tooSmallShape = "too small"
+	narrowShape   = "narrow"
+	wideShape     = "wide"
+)
+
+// shape is which layout the Remote shows, read off the view and the
+// rectangles it was drawn from: too small when it says so and draws neither
+// the Volume bar nor any button, wide when MUTE is drawn level with the
+// Volume bar, narrow when MUTE is drawn below it.
+func (r *remoteUnderTest) shape() string {
+	r.t.Helper()
+	l := r.layout()
+	bar, mute := l.Rect(remote.VolumeBar), l.Rect(remote.MuteButton)
+	if bar.Empty() || mute.Empty() {
+		for _, c := range []remote.Control{remote.VolumeBar, remote.MinusButton, remote.PlusButton, remote.MuteButton, remote.QuitButton} {
+			if !l.Rect(c).Empty() {
+				r.t.Fatalf("%v is drawn but the Volume bar or MUTE isn't:\n%s", c, r.screen())
+			}
+		}
+		// The hint is cut to the terminal's width, and a one-row terminal has
+		// no row for it.
+		hint := "pane too small"[:min(len("pane too small"), l.Width)]
+		if l.Height >= 2 && !strings.Contains(r.screen(), hint) {
+			r.t.Fatalf("no Volume bar or MUTE, and no %q hint:\n%s", hint, r.screen())
+		}
+		return tooSmallShape
+	}
+	if !strings.Contains(strings.Join(r.cells(remote.MuteButton), "\n"), "MUTE") {
+		r.t.Fatalf("MUTE is not drawn in its place:\n%s", r.screen())
+	}
+	switch {
+	case mute.Y < bar.Y+bar.H && bar.Y < mute.Y+mute.H:
+		return wideShape
+	case mute.Y >= bar.Y+bar.H:
+		return narrowShape
+	}
+	r.t.Fatalf("MUTE at %+v is above the Volume bar at %+v", mute, bar)
+	return ""
+}

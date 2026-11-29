@@ -202,6 +202,17 @@ func TestQuitButtonQuitsAfterATimeoutWithoutARelease(t *testing.T) {
 	}
 }
 
+func TestQAndCtrlCStillQuitWhileWaitingForTheRelease(t *testing.T) {
+	for _, key := range []string{"q", "ctrl+c"} {
+		r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
+		x, y := r.centre(remote.QuitButton)
+		r.sendPress(x, y, tea.MouseLeft)
+		if !r.sendKey(key) {
+			t.Errorf("%q after a press on ✕ did not quit the Remote", key)
+		}
+	}
+}
+
 func TestAQuitTimeoutWithoutAPressOnQuitDoesNothing(t *testing.T) {
 	r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	if r.send(remote.QuitTimeoutMsg{}) {

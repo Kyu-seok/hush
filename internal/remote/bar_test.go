@@ -39,37 +39,45 @@ func TestPressOnTheBarsEndsSetsTheVolumeTo0And100(t *testing.T) {
 	}
 }
 
-func TestBarVolumeMapsColumnsLinearlyAndClampsPastTheEnds(t *testing.T) {
-	cases := []struct {
-		bar  remote.Rect
-		x    int
-		want int
+// Worked examples of the mapping from a column on the bar to a Volume: linear,
+// leftmost cell 0, rightmost 100, rounded, and clamped past either end (which
+// only a drag can reach).
+func TestTheBarMapsColumnsLinearlyAndClampsPastTheEnds(t *testing.T) {
+	for _, tt := range []struct {
+		width, height int
+		barWidth      int
+		press         map[int]int // cell offset on the bar -> Volume
 	}{
-		// An 11-cell bar: ten gaps of 10.
-		{remote.Rect{X: 0, Y: 0, W: 11, H: 2}, 0, 0},
-		{remote.Rect{X: 0, Y: 0, W: 11, H: 2}, 1, 10},
-		{remote.Rect{X: 0, Y: 0, W: 11, H: 2}, 5, 50},
-		{remote.Rect{X: 0, Y: 0, W: 11, H: 2}, 9, 90},
-		{remote.Rect{X: 0, Y: 0, W: 11, H: 2}, 10, 100},
-		// A 36-cell bar starting at column 2 (40 columns wide): 35 gaps, rounded.
-		{remote.Rect{X: 2, Y: 8, W: 36, H: 2}, 2, 0},
-		{remote.Rect{X: 2, Y: 8, W: 36, H: 2}, 3, 3},   // 100/35 = 2.86
-		{remote.Rect{X: 2, Y: 8, W: 36, H: 2}, 19, 49}, // 1700/35 = 48.57
-		{remote.Rect{X: 2, Y: 8, W: 36, H: 2}, 20, 51}, // 1800/35 = 51.43
-		{remote.Rect{X: 2, Y: 8, W: 36, H: 2}, 37, 100},
-		// Past either end.
-		{remote.Rect{X: 2, Y: 8, W: 36, H: 2}, 1, 0},
-		{remote.Rect{X: 2, Y: 8, W: 36, H: 2}, -5, 0},
-		{remote.Rect{X: 2, Y: 8, W: 36, H: 2}, 38, 100},
-		{remote.Rect{X: 2, Y: 8, W: 36, H: 2}, 500, 100},
-		// One cell: no room between the ends.
-		{remote.Rect{X: 3, Y: 0, W: 1, H: 2}, 3, 100},
-		{remote.Rect{X: 3, Y: 0, W: 1, H: 2}, 2, 0},
-	}
-	for _, c := range cases {
-		if got := remote.BarVolume(c.bar, c.x); got != c.want {
-			t.Errorf("BarVolume(%+v, %d) = %d, want %d", c.bar, c.x, got, c.want)
+		// 40 columns, narrow: a 36-cell bar, 35 gaps, rounded.
+		{40, 20, 36, map[int]int{0: 0, 1: 3, 17: 49, 18: 51, 34: 97, 35: 100}},
+		// The narrowest wide layout: a 10-cell bar, 9 gaps.
+		{56, 9, 10, map[int]int{0: 0, 1: 11, 4: 44, 5: 56, 8: 89, 9: 100}},
+		// A very wide terminal: 101 cells, one per Volume.
+		{200, 50, 101, map[int]int{0: 0, 1: 1, 50: 50, 99: 99, 100: 100}},
+	} {
+		r := openRemote(t, audio.BuiltIn(50, false), tt.width, tt.height)
+		bar := r.bar()
+		if bar.W != tt.barWidth {
+			t.Fatalf("%dx%d: the Volume bar is %d cells wide; these examples are for %d", tt.width, tt.height, bar.W, tt.barWidth)
 		}
+		for offset, want := range tt.press {
+			r.sendPress(bar.X+offset, bar.Y, tea.MouseLeft)
+			r.sendRelease(bar.X+offset, bar.Y, tea.MouseLeft)
+			if got := r.fake.Current().Volume; got != want {
+				t.Errorf("%dx%d: press on bar cell %d: Volume = %d, want %d", tt.width, tt.height, offset, got, want)
+			}
+		}
+		r.sendPress(bar.X+bar.W/2, bar.Y, tea.MouseLeft)
+		for _, past := range []struct{ x, want int }{
+			{bar.X - 1, 0}, {bar.X - 5, 0}, {-1, 0},
+			{bar.X + bar.W, 100}, {bar.X + bar.W + 400, 100},
+		} {
+			r.sendMotion(past.x, bar.Y, tea.MouseLeft)
+			if got := r.fake.Current().Volume; got != past.want {
+				t.Errorf("%dx%d: drag to column %d, past the bar at %d-%d: Volume = %d, want %d", tt.width, tt.height, past.x, bar.X, bar.X+bar.W-1, got, past.want)
+			}
+		}
+		r.sendRelease(bar.X, bar.Y, tea.MouseLeft)
 	}
 }
 
@@ -81,9 +89,6 @@ func TestPressOnTheBarJumpsToTheVolumeUnderTheFinger(t *testing.T) {
 		for x := bar.X; x < bar.X+bar.W; x++ {
 			r.sendPress(x, bar.Y+bar.H-1, tea.MouseLeft)
 			got := r.fake.Current().Volume
-			if want := remote.BarVolume(bar, x); got != want {
-				t.Errorf("%dx%d: press at column %d: Volume = %d, want %d", size[0], size[1], x, got, want)
-			}
 			if got <= prev {
 				t.Errorf("%dx%d: press at column %d: Volume = %d, not above column %d's %d", size[0], size[1], x, got, x-1, prev)
 			}
@@ -99,11 +104,12 @@ func TestDraggingAlongTheBarMakesTheVolumeFollowThePointer(t *testing.T) {
 		bar := r.bar()
 		mid := bar.X + bar.W/2
 		r.sendPress(mid, bar.Y, tea.MouseLeft)
+		atMid := r.fake.Current().Volume
 		// The finger drifts off the bar's rows while dragging; only the column counts.
 		steps := []struct{ x, y, want int }{
 			{bar.X + bar.W - 1, bar.Y, 100},
 			{bar.X, bar.Y + 1, 0},
-			{mid, bar.Y - 3, remote.BarVolume(bar, mid)},
+			{mid, bar.Y - 3, atMid},
 			{bar.X + bar.W + 4, bar.Y + 6, 100}, // past the right end
 			{bar.X - 2, bar.Y, 0},               // past the left end
 			{-1, bar.Y, 0},

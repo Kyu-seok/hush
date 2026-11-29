@@ -27,16 +27,10 @@ func TestFixedVolumeDeviceGreysOutTheVolumeBar(t *testing.T) {
 	if !greyed(fixed.view().Content, "░░░░") {
 		t.Errorf("on a Fixed-volume device the Volume bar should be greyed out (faint):\n%q", fixed.view().Content)
 	}
-	if fixed.layout().Enabled(remote.VolumeBar) {
-		t.Error("on a Fixed-volume device the layout should mark the Volume bar disabled")
-	}
 
 	normal := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	if greyed(normal.view().Content, "░") || greyed(normal.view().Content, "█") {
 		t.Error("on a normal Output device the Volume bar should not be greyed out")
-	}
-	if !normal.layout().Enabled(remote.VolumeBar) {
-		t.Error("on a normal Output device the layout should mark the Volume bar enabled")
 	}
 }
 
@@ -49,7 +43,7 @@ func greyed(raw, label string) bool {
 
 func TestMuteWorksOnAFixedVolumeDeviceWithMute(t *testing.T) {
 	r := openRemote(t, audio.FixedVolume("DELL U2720Q", true), 40, 20)
-	if greyed(r.view().Content, "MUTE") || !r.layout().Enabled(remote.MuteButton) {
+	if greyed(r.view().Content, "MUTE") {
 		t.Error("MUTE should not be greyed out on a device that supports Mute")
 	}
 	r.sendKey("m")
@@ -73,8 +67,8 @@ func TestMuteIsGreyedOutAndInertWithoutMute(t *testing.T) {
 		if !greyed(r.view().Content, "╭─") {
 			t.Errorf("%s: MUTE's border should be grey without Mute", state.Device)
 		}
-		if r.layout().Enabled(remote.MuteButton) {
-			t.Errorf("%s: the layout should mark MUTE disabled without Mute", state.Device)
+		if r.tap(remote.MuteButton) {
+			t.Errorf("%s: tapping MUTE quit the Remote", state.Device)
 		}
 		before := r.screen()
 		if r.sendKey("m") {
@@ -190,12 +184,6 @@ func TestStepButtonsAreGreyedOutOnAFixedVolumeDevice(t *testing.T) {
 	fixed := openRemote(t, audio.FixedVolume("DELL U2720Q", true), 40, 20)
 	normal := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	for _, c := range []remote.Control{remote.MinusButton, remote.PlusButton} {
-		if fixed.layout().Enabled(c) {
-			t.Errorf("on a Fixed-volume device the layout should mark %v disabled", c)
-		}
-		if !normal.layout().Enabled(c) {
-			t.Errorf("on a normal Output device the layout should mark %v enabled", c)
-		}
 		label := strings.TrimSpace(strings.Trim(fixed.cells(c)[1], "│"))
 		if !greyed(fixed.view().Content, label) {
 			t.Errorf("on a Fixed-volume device %v (%q) should be greyed out", c, label)
@@ -204,8 +192,11 @@ func TestStepButtonsAreGreyedOutOnAFixedVolumeDevice(t *testing.T) {
 			t.Errorf("on a normal Output device %v (%q) should not be greyed out", c, label)
 		}
 	}
-	if !fixed.layout().Enabled(remote.QuitButton) || greyed(fixed.view().Content, "✕") {
-		t.Error("✕ should stay enabled on a Fixed-volume device")
+	if greyed(fixed.view().Content, "✕") {
+		t.Error("✕ should not be greyed out on a Fixed-volume device")
+	}
+	if !fixed.tap(remote.QuitButton) {
+		t.Error("✕ should still quit on a Fixed-volume device")
 	}
 }
 

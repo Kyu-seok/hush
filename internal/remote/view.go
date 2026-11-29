@@ -44,7 +44,7 @@ const (
 func button(l Layout, c Control, label string) string {
 	r := l.Rect(c)
 	style := buttonStyle.Width(r.W).Height(r.H)
-	if !l.Enabled(c) {
+	if !l.enabled(c) {
 		style = greyedOut(style)
 	}
 	return style.Render(label)
@@ -98,7 +98,7 @@ func (m Model) keyHint(l Layout) string {
 	if m.err != nil {
 		return errorStyle.Render(ansi.Truncate("hush: "+m.err.Error(), w, "..."))
 	}
-	if l.Variant() == TooSmall {
+	if l.variant == tooSmall {
 		return hintStyle.Render(ansi.Truncate(tooSmallHint, w, ""))
 	}
 	return hintStyle.Render(ansi.Truncate(keyHint, w, ""))
@@ -125,7 +125,7 @@ func volumeBar(volume int, r Rect) string {
 func (m Model) muteButton(l Layout) string {
 	r := l.Rect(MuteButton)
 	muteStyle := muteStyle.Width(r.W).Height(r.H)
-	if !l.Enabled(MuteButton) {
+	if !l.enabled(MuteButton) {
 		return greyedOut(muteStyle).Render("MUTE")
 	}
 	if m.state.Muted {
@@ -139,16 +139,16 @@ func (m Model) muteButton(l Layout) string {
 func (m Model) volumeNumber(l Layout) string {
 	r := l.Rect(VolumeNumber)
 	switch {
-	case l.Variant() == TooSmall:
+	case l.variant == tooSmall:
 		text := ansi.Truncate(tooSmallVolumeText(m.state), r.W, "")
-		if !l.Enabled(VolumeNumber) {
+		if !l.enabled(VolumeNumber) {
 			return disabledStyle.Render(text)
 		}
 		return text
-	case !l.Enabled(VolumeNumber) && r.H > 1:
+	case !l.enabled(VolumeNumber) && r.H > 1:
 		// Wrapped over the rows the layout gives it.
 		return disabledStyle.Width(r.W).MaxHeight(r.H).Align(lipgloss.Center).Render(fixedNotice)
-	case !l.Enabled(VolumeNumber):
+	case !l.enabled(VolumeNumber):
 		return disabledStyle.Render(ansi.Truncate(fixedNotice, r.W, "..."))
 	}
 	return bigNumber(m.state.Volume)
@@ -157,7 +157,7 @@ func (m Model) volumeNumber(l Layout) string {
 // volumeBar is the Volume bar, or an empty grey bar on a Fixed-volume
 // device, whose Volume means nothing.
 func (m Model) volumeBar(l Layout) string {
-	if !l.Enabled(VolumeBar) {
+	if !l.enabled(VolumeBar) {
 		return disabledStyle.Render(volumeBar(0, l.Rect(VolumeBar)))
 	}
 	return volumeBar(m.state.Volume, l.Rect(VolumeBar))

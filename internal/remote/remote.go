@@ -80,7 +80,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseMotionMsg:
 		// A drag ends for good if the bar goes disabled under it (the Output
 		// device turned Fixed-volume), so it can't jump a later device.
-		m.dragging = m.dragging && m.Layout().Enabled(VolumeBar)
+		m.dragging = m.dragging && m.Layout().enabled(VolumeBar)
 		if m.dragging {
 			m.setFromBar(msg.Mouse().X)
 		}
@@ -126,7 +126,7 @@ func (m Model) press(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	m.dragging = false
 	l := m.Layout()
 	c, ok := l.At(mouse.X, mouse.Y)
-	if !ok || !l.Enabled(c) {
+	if !ok || !l.enabled(c) {
 		return m, nil
 	}
 	switch c {
@@ -165,8 +165,6 @@ func (m Model) waitToQuit(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if s := msg.String(); s == "q" || s == "ctrl+c" {
 			return m, tea.Quit
 		}
-	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
 	}
 	return m, nil
 }
@@ -187,7 +185,7 @@ func leftRelease(mouse tea.Mouse) bool {
 // or drag there does. Only the column counts, so a finger that drifts off the
 // bar's rows mid-drag still steers it, and columns past either end clamp.
 func (m *Model) setFromBar(x int) {
-	m.act(adjust.Volume(m.port, adjust.To(BarVolume(m.Layout().Rect(VolumeBar), x))))
+	m.act(adjust.Volume(m.port, adjust.To(barVolume(m.Layout().Rect(VolumeBar), x))))
 }
 
 // act records the result of a change and re-reads the state so the view
@@ -203,7 +201,7 @@ func (m *Model) act(err error) {
 // Layout is the layout for the current terminal size and state: the one the
 // view is rendered from.
 func (m Model) Layout() Layout {
-	return Arrange(m.width, m.height, m.state)
+	return arrange(m.width, m.height, m.state)
 }
 
 // Run opens the Remote over port in the terminal and returns when it quits.

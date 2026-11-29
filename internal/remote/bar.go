@@ -2,13 +2,13 @@ package remote
 
 import "github.com/Kyu-seok/hush/internal/adjust"
 
-// BarVolume is the Volume a press or drag at column x on the Volume bar bar
+// barVolume is the Volume a press or drag at column x on the Volume bar bar
 // asks for. The mapping is linear: the leftmost cell is 0 and the rightmost
 // is 100, so both ends are reachable, and columns past either end clamp. The
 // row doesn't matter: the bar is the same at every row.
 //
 // A bar one cell wide has no room between its ends; that cell is 100.
-func BarVolume(bar Rect, x int) int {
+func barVolume(bar Rect, x int) int {
 	if bar.W <= 1 {
 		if x < bar.X {
 			return 0
@@ -21,7 +21,7 @@ func BarVolume(bar Rect, x int) int {
 }
 
 // barFill is how many cells of a Volume bar w cells wide are filled at
-// volume. It is the inverse of BarVolume: the filled cells are the ones whose
+// volume. It is the inverse of barVolume: the filled cells are the ones whose
 // tap asks for no more than volume, so after a tap the fill ends under the
 // finger. Volume 0 leaves the bar empty (though a tap on the leftmost cell
 // asks for 0) and 100 fills it all; any other Volume fills at least one cell.
@@ -31,7 +31,7 @@ func barFill(volume, w int) int {
 	}
 	filled := 0
 	for x := range w {
-		if BarVolume(Rect{W: w}, x) <= volume {
+		if barVolume(Rect{W: w}, x) <= volume {
 			filled++
 		}
 	}

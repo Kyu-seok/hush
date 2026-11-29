@@ -72,40 +72,25 @@ func (r Rect) Contains(x, y int) bool {
 // see is what you tap.
 type Layout struct {
 	Width, Height int
-	variant       Variant
+	variant       variant
 	rects         [numControls]Rect
 	disabled      [numControls]bool
 }
 
-// Variant is which of the Remote's layouts a terminal size gets.
-type Variant int
+// variant is which of the Remote's layouts a terminal size gets.
+type variant int
 
 const (
-	// TooSmall shows only the Volume and a "pane too small" hint.
-	TooSmall Variant = iota
-	// Narrow stacks the controls (phone portrait): device name and [ ✕ ],
+	// tooSmall shows only the Volume and a "pane too small" hint.
+	tooSmall variant = iota
+	// narrow stacks the controls (phone portrait): device name and [ ✕ ],
 	// large Volume number, Volume bar, [ - ] [ + ] side by side, full-width
 	// MUTE.
-	Narrow
-	// Wide puts [ - ], the Volume number and bar, [ + ] and MUTE in one row
+	narrow
+	// wide puts [ - ], the Volume number and bar, [ + ] and MUTE in one row
 	// under the device name and [ ✕ ] (phone landscape, iPad, the Mac).
-	Wide
+	wide
 )
-
-func (v Variant) String() string {
-	switch v {
-	case TooSmall:
-		return "TooSmall"
-	case Narrow:
-		return "Narrow"
-	case Wide:
-		return "Wide"
-	}
-	return "Variant(?)"
-}
-
-// Variant is which layout this is.
-func (l Layout) Variant() Variant { return l.variant }
 
 // Rect returns the cells control c occupies. It is empty when the layout has
 // no room for c. A rectangle may reach past the terminal's edge, where the
@@ -183,10 +168,10 @@ const (
 // tooSmallHint is the hint the too-small view shows under the Volume.
 const tooSmallHint = "pane too small"
 
-// Arrange computes the layout for a terminal of width×height cells showing
+// arrange computes the layout for a terminal of width×height cells showing
 // state. It is a pure function: the same inputs always give the same layout,
 // and which layout (narrow, wide or too small) depends on the size alone.
-func Arrange(width, height int, s audio.State) Layout {
+func arrange(width, height int, s audio.State) Layout {
 	l := Layout{Width: width, Height: height}
 	switch {
 	case width >= wideMinWidth && height >= wideMinHeight:
@@ -197,7 +182,7 @@ func Arrange(width, height int, s audio.State) Layout {
 		l.arrangeTooSmall(s)
 	}
 	for c := range numControls {
-		l.disabled[c] = !Enabled(c, s)
+		l.disabled[c] = !enabledFor(c, s)
 	}
 	return l
 }
@@ -212,7 +197,7 @@ func (l *Layout) arrangeTop() {
 // arrangeNarrow stacks the controls; spare rows go above and below them, and
 // the key hint stays on the bottom row.
 func (l *Layout) arrangeNarrow(s audio.State) {
-	l.variant = Narrow
+	l.variant = narrow
 	l.arrangeTop()
 	inner := l.Width - 2*margin
 	y := narrowBodyY + (l.Height-narrowMinHeight)/2
@@ -242,7 +227,7 @@ func (l *Layout) arrangeNarrow(s audio.State) {
 // arrangeWide puts the controls in one row under the top; spare rows go
 // above and below it, and the key hint stays on the bottom row.
 func (l *Layout) arrangeWide(s audio.State) {
-	l.variant = Wide
+	l.variant = wide
 	l.arrangeTop()
 	y := wideBodyY + (l.Height-wideMinHeight)/2
 	rowY := y + (digitHeight-buttonRows)/2 // the buttons and bar sit level with the number's middle
@@ -276,7 +261,7 @@ func (l *Layout) arrangeWide(s audio.State) {
 // arrangeTooSmall centres the Volume as plain text with the hint under it
 // (when there is a row for it). There are no buttons: the keys still work.
 func (l *Layout) arrangeTooSmall(s audio.State) {
-	l.variant = TooSmall
+	l.variant = tooSmall
 	volumeW := min(len(tooSmallVolumeText(s)), l.Width)
 	hintW := min(len(tooSmallHint), l.Width)
 	y := max((l.Height-2)/2, 0)
