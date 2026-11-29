@@ -40,9 +40,15 @@ const (
 	quitLabel  = "✕"
 )
 
-// button draws a bordered button exactly r's size with label in the middle.
-func button(r Rect, label string) string {
-	return buttonStyle.Width(r.W).Height(r.H).Render(label)
+// button draws control c as a bordered button exactly its rectangle's size
+// with label in the middle, greyed out when c is disabled.
+func button(l Layout, c Control, label string) string {
+	r := l.Rect(c)
+	style := buttonStyle.Width(r.W).Height(r.H)
+	if !l.Enabled(c) {
+		style = style.Inherit(disabledStyle).BorderForeground(lipgloss.BrightBlack)
+	}
+	return style.Render(label)
 }
 
 // View implements tea.Model. It draws every control at the place the layout
@@ -61,9 +67,9 @@ func (m Model) View() tea.View {
 		place(l.Rect(VolumeNumber), m.volumeNumber(l)),
 		place(l.Rect(VolumeBar), m.volumeBar(l)),
 		place(l.Rect(MuteButton), m.muteButton(l)),
-		place(l.Rect(MinusButton), button(l.Rect(MinusButton), minusLabel)),
-		place(l.Rect(PlusButton), button(l.Rect(PlusButton), plusLabel)),
-		place(l.Rect(QuitButton), button(l.Rect(QuitButton), quitLabel)),
+		place(l.Rect(MinusButton), button(l, MinusButton, minusLabel)),
+		place(l.Rect(PlusButton), button(l, PlusButton, plusLabel)),
+		place(l.Rect(QuitButton), button(l, QuitButton, quitLabel)),
 	}
 	hint := hintStyle.Render(ansi.Truncate(keyHint, l.Rect(KeyHint).W, ""))
 	if m.err != nil {

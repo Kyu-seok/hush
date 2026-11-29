@@ -98,8 +98,9 @@ func (m Model) press(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	if mouse.Button != tea.MouseLeft {
 		return m, nil
 	}
-	c, ok := m.Layout().At(mouse.X, mouse.Y)
-	if !ok {
+	l := m.Layout()
+	c, ok := l.At(mouse.X, mouse.Y)
+	if !ok || !l.Enabled(c) {
 		return m, nil
 	}
 	switch c {

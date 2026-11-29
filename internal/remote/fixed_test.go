@@ -40,10 +40,11 @@ func TestFixedVolumeDeviceGreysOutTheVolumeBar(t *testing.T) {
 	}
 }
 
-// greyed reports whether label appears in raw (the view with ANSI codes)
-// while faint (SGR 2) is on: how the Remote greys out a control.
+// greyed reports whether label appears in raw (the view with ANSI codes) in
+// bright black (SGR 90): how the Remote greys out a control. (The key hint is
+// faint but keeps the default colour, so it doesn't count.)
 func greyed(raw, label string) bool {
-	return underSGR(raw, label, "2", "22")
+	return underSGR(raw, label, "90", "39")
 }
 
 func TestMuteWorksOnAFixedVolumeDeviceWithMute(t *testing.T) {
@@ -69,7 +70,7 @@ func TestMuteIsGreyedOutAndInertWithoutMute(t *testing.T) {
 		if !greyed(r.view().Content, "MUTE") {
 			t.Errorf("%s: MUTE should be greyed out without Mute:\n%q", state.Device, r.view().Content)
 		}
-		if !underSGR(r.view().Content, "╭─", "90", "39") {
+		if !greyed(r.view().Content, "╭─") {
 			t.Errorf("%s: MUTE's border should be grey without Mute", state.Device)
 		}
 		if r.layout().Enabled(remote.MuteButton) {
@@ -183,4 +184,80 @@ func underSGR(raw, label, on, off string) bool {
 		}
 	}
 	return false
+}
+
+func TestStepButtonsAreGreyedOutOnAFixedVolumeDevice(t *testing.T) {
+	fixed := openRemote(t, audio.FixedVolume("DELL U2720Q", true), 40, 20)
+	normal := openRemote(t, audio.Speakers(50, false), 40, 20)
+	for _, c := range []remote.Control{remote.MinusButton, remote.PlusButton} {
+		if fixed.layout().Enabled(c) {
+			t.Errorf("on a Fixed-volume device the layout should mark %v disabled", c)
+		}
+		if !normal.layout().Enabled(c) {
+			t.Errorf("on a normal Output device the layout should mark %v enabled", c)
+		}
+		label := strings.TrimSpace(strings.Trim(fixed.cells(c)[1], "│"))
+		if !greyed(fixed.view().Content, label) {
+			t.Errorf("on a Fixed-volume device %v (%q) should be greyed out", c, label)
+		}
+		if greyed(normal.view().Content, label) {
+			t.Errorf("on a normal Output device %v (%q) should not be greyed out", c, label)
+		}
+	}
+	if !fixed.layout().Enabled(remote.QuitButton) || greyed(fixed.view().Content, "✕") {
+		t.Error("✕ should stay enabled on a Fixed-volume device")
+	}
+}
+
+func TestTapsOnGreyedOutControlsChangeNothing(t *testing.T) {
+	for _, state := range []audio.State{
+		audio.FixedVolume("LG HDR 4K", false),
+		audio.FixedVolume("DELL U2720Q", true),
+	} {
+		r := openRemote(t, state, 40, 20)
+		before := r.screen()
+		for _, c := range []remote.Control{remote.MinusButton, remote.PlusButton, remote.VolumeBar, remote.VolumeNumber} {
+			if r.tap(c) {
+				t.Errorf("%s: tapping %v quit the Remote", state.Device, c)
+			}
+		}
+		if !state.MuteSupported && r.tap(remote.MuteButton) {
+			t.Errorf("%s: tapping MUTE quit the Remote", state.Device)
+		}
+		if s := r.fake.Current(); s != state {
+			t.Errorf("%s: taps changed the state to %+v", state.Device, s)
+		}
+		if r.screen() != before {
+			t.Errorf("%s: taps on greyed-out controls changed the view:\n%s", state.Device, r.screen())
+		}
+	}
+}
+
+func TestTapOnMuteWorksOnAFixedVolumeDeviceWithMute(t *testing.T) {
+	r := openRemote(t, audio.FixedVolume("DELL U2720Q", true), 40, 20)
+	r.tap(remote.MuteButton)
+	if !r.fake.Current().Muted {
+		t.Fatal("tapping MUTE should turn Mute on for a Fixed-volume device with Mute")
+	}
+	if !inverted(r.view().Content, "MUTED") {
+		t.Error("after the tap the view should show MUTED inverted")
+	}
+}
+
+func TestTapsFollowTheOutputDeviceAfterASyncTick(t *testing.T) {
+	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	r.fake.Set(audio.FixedVolume("LG HDR 4K", false))
+	r.sendTick()
+	r.tap(remote.PlusButton)
+	r.tap(remote.MuteButton)
+	if s := r.fake.Current(); s != audio.FixedVolume("LG HDR 4K", false) {
+		t.Errorf("taps on the Fixed-volume device changed the state to %+v", s)
+	}
+	r.fake.Set(audio.Speakers(50, false))
+	r.sendTick()
+	r.tap(remote.PlusButton)
+	r.tap(remote.MuteButton)
+	if s := r.fake.Current(); s.Volume != 55 || !s.Muted {
+		t.Errorf("after the swap back + and MUTE taps should work, state is %+v", s)
+	}
 }

@@ -20,7 +20,7 @@ func fixedNoticeRect(width int) Rect {
 // decide from this, through Layout.Enabled.
 func Enabled(c Control, s audio.State) bool {
 	switch c {
-	case VolumeNumber, VolumeBar:
+	case VolumeNumber, VolumeBar, MinusButton, PlusButton:
 		return s.VolumeSettable
 	case MuteButton:
 		return s.MuteSupported
