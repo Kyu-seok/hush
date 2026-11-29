@@ -18,7 +18,7 @@ func TestReadmeQuotesHelpOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	if code := commands.Run([]string{"help"}, &stdout, &stderr, audio.NewFake(audio.Speakers(30, false))); code != 0 {
+	if code := commands.Run([]string{"help"}, &stdout, &stderr, audio.NewFake(audio.BuiltIn(30, false))); code != 0 {
 		t.Fatalf("hush help exited %d: %s", code, stderr.String())
 	}
 	block := "```\n" + stdout.String() + "```\n"

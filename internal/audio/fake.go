@@ -19,8 +19,9 @@ func NewFake(s State) *Fake {
 	return &Fake{state: s}
 }
 
-// Speakers is a typical Output device state: settable Volume, Mute supported.
-func Speakers(volume int, muted bool) State {
+// BuiltIn is a typical Output device state, the Mac's built-in speakers:
+// settable Volume, Mute supported.
+func BuiltIn(volume int, muted bool) State {
 	return State{Volume: volume, Muted: muted, Device: "MacBook Air Speakers", VolumeSettable: true, MuteSupported: true}
 }
 

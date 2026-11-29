@@ -10,7 +10,6 @@ import (
 
 	"github.com/Kyu-seok/hush/internal/adjust"
 	"github.com/Kyu-seok/hush/internal/audio"
-	"github.com/Kyu-seok/hush/internal/commands"
 )
 
 // Model is the Remote's Bubble Tea model.
@@ -105,9 +104,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "up", "k", "l", "=", "+", "right":
-		m.act(adjust.Volume(m.port, adjust.Up(commands.Step)))
+		m.act(adjust.Volume(m.port, adjust.Up(adjust.Step)))
 	case "down", "j", "h", "-", "left":
-		m.act(adjust.Volume(m.port, adjust.Down(commands.Step)))
+		m.act(adjust.Volume(m.port, adjust.Down(adjust.Step)))
 	case "m":
 		m.act(adjust.Mute(m.port, adjust.Toggle))
 	case "q", "ctrl+c":
@@ -132,9 +131,9 @@ func (m Model) press(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	}
 	switch c {
 	case MinusButton:
-		m.act(adjust.Volume(m.port, adjust.Down(commands.Step)))
+		m.act(adjust.Volume(m.port, adjust.Down(adjust.Step)))
 	case PlusButton:
-		m.act(adjust.Volume(m.port, adjust.Up(commands.Step)))
+		m.act(adjust.Volume(m.port, adjust.Up(adjust.Step)))
 	case MuteButton:
 		m.act(adjust.Mute(m.port, adjust.Toggle))
 	case QuitButton:

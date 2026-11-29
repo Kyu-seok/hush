@@ -13,7 +13,7 @@ import (
 )
 
 func TestViewIsFullScreenWithBracketedPaste(t *testing.T) {
-	r := openRemote(t, audio.Speakers(30, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(30, false), 40, 20)
 	v := r.view()
 	if !v.AltScreen {
 		t.Error("the Remote should use the alternate screen")
@@ -24,7 +24,7 @@ func TestViewIsFullScreenWithBracketedPaste(t *testing.T) {
 }
 
 func TestViewShowsTheOutputDeviceName(t *testing.T) {
-	r := openRemote(t, audio.Speakers(30, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(30, false), 40, 20)
 	got := strings.TrimSpace(strings.Join(r.cells(remote.DeviceName), ""))
 	if got != "MacBook Air Speakers" {
 		t.Fatalf("device name cells = %q, want %q", got, "MacBook Air Speakers")
@@ -32,7 +32,7 @@ func TestViewShowsTheOutputDeviceName(t *testing.T) {
 }
 
 func TestViewTruncatesALongOutputDeviceName(t *testing.T) {
-	state := audio.Speakers(30, false)
+	state := audio.BuiltIn(30, false)
 	state.Device = "A Very Long Output Device Name That Does Not Fit"
 	r := openRemote(t, state, 30, 20)
 	for i, line := range r.screenLines() {
@@ -49,7 +49,7 @@ func TestViewTruncatesALongOutputDeviceName(t *testing.T) {
 // macOS names the built-in speakers in the system language, e.g. Korean,
 // whose characters are two cells wide.
 func TestViewFitsAWideCharacterDeviceName(t *testing.T) {
-	state := audio.Speakers(30, false)
+	state := audio.BuiltIn(30, false)
 	state.Device = "MacBook Air 스피커 스피커 스피커 스피커"
 	r := openRemote(t, state, 30, 20)
 	for i, line := range r.screenLines() {
@@ -90,7 +90,7 @@ func TestViewShowsTheVolumeAsALargeNumber(t *testing.T) {
 		}},
 	}
 	for _, tt := range tests {
-		r := openRemote(t, audio.Speakers(tt.volume, false), 40, 20)
+		r := openRemote(t, audio.BuiltIn(tt.volume, false), 40, 20)
 		got := r.cells(remote.VolumeNumber)
 		if strings.Join(got, "\n") != strings.Join(tt.want, "\n") {
 			t.Errorf("Volume %d drawn as\n%s\nwant\n%s", tt.volume, strings.Join(got, "\n"), strings.Join(tt.want, "\n"))
@@ -108,7 +108,7 @@ func TestVolumeBarFillsInProportion(t *testing.T) {
 		{50, func(w int) (int, int) { return w/2 - 1, w/2 + 1 }},
 	}
 	for _, tt := range tests {
-		r := openRemote(t, audio.Speakers(tt.volume, false), 40, 20)
+		r := openRemote(t, audio.BuiltIn(tt.volume, false), 40, 20)
 		rows := r.cells(remote.VolumeBar)
 		if len(rows) < 2 {
 			t.Errorf("Volume bar is %d rows tall, want at least 2", len(rows))
@@ -127,7 +127,7 @@ func TestVolumeBarFillsInProportion(t *testing.T) {
 }
 
 func TestMuteShowsMuteWhenOffAndInvertedMutedWhenOn(t *testing.T) {
-	off := openRemote(t, audio.Speakers(30, false), 40, 20)
+	off := openRemote(t, audio.BuiltIn(30, false), 40, 20)
 	label := strings.Join(off.cells(remote.MuteButton), "\n")
 	if !strings.Contains(label, "MUTE") || strings.Contains(label, "MUTED") {
 		t.Errorf("with Mute off the MUTE control reads\n%s\nwant MUTE", label)
@@ -136,7 +136,7 @@ func TestMuteShowsMuteWhenOffAndInvertedMutedWhenOn(t *testing.T) {
 		t.Error("with Mute off MUTE should not be inverted")
 	}
 
-	on := openRemote(t, audio.Speakers(30, true), 40, 20)
+	on := openRemote(t, audio.BuiltIn(30, true), 40, 20)
 	label = strings.Join(on.cells(remote.MuteButton), "\n")
 	if !strings.Contains(label, "MUTED") {
 		t.Errorf("with Mute on the MUTE control reads\n%s\nwant MUTED", label)
@@ -147,7 +147,7 @@ func TestMuteShowsMuteWhenOffAndInvertedMutedWhenOn(t *testing.T) {
 }
 
 func TestMuteControlIsABorderedBox(t *testing.T) {
-	r := openRemote(t, audio.Speakers(30, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(30, false), 40, 20)
 	rows := r.cells(remote.MuteButton)
 	if len(rows) < 3 {
 		t.Fatalf("MUTE is %d rows tall, want at least 3", len(rows))
@@ -187,7 +187,7 @@ func inverted(raw, label string) bool {
 }
 
 func TestViewIsEmptyBeforeTheWindowSizeIsKnown(t *testing.T) {
-	m := remote.New(audio.NewFake(audio.Speakers(30, false)))
+	m := remote.New(audio.NewFake(audio.BuiltIn(30, false)))
 	if got := m.View().Content; got != "" {
 		t.Fatalf("view before any window size = %q, want empty", got)
 	}
@@ -196,7 +196,7 @@ func TestViewIsEmptyBeforeTheWindowSizeIsKnown(t *testing.T) {
 
 func TestNoLineExceedsTheTerminalWidthOrHeight(t *testing.T) {
 	for _, size := range [][2]int{{40, 20}, {30, 16}, {80, 24}, {20, 10}} {
-		r := openRemote(t, audio.Speakers(100, true), size[0], size[1])
+		r := openRemote(t, audio.BuiltIn(100, true), size[0], size[1])
 		lines := r.screenLines()
 		if len(lines) > size[1] {
 			t.Errorf("%dx%d: %d rows rendered", size[0], size[1], len(lines))

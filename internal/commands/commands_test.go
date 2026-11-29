@@ -26,7 +26,7 @@ func run(t *testing.T, port audio.Port, args ...string) result {
 }
 
 func TestGetPrintsBareVolume(t *testing.T) {
-	r := run(t, audio.NewFake(audio.Speakers(30, false)), "get")
+	r := run(t, audio.NewFake(audio.BuiltIn(30, false)), "get")
 	if r.code != 0 || r.stdout != "30\n" || r.stderr != "" {
 		t.Fatalf("got %+v, want code 0, stdout \"30\\n\", no stderr", r)
 	}
@@ -38,8 +38,8 @@ func TestStatus(t *testing.T) {
 		state audio.State
 		want  string
 	}{
-		{"not muted", audio.Speakers(30, false), "30% · not muted · MacBook Air Speakers\n"},
-		{"muted", audio.Speakers(75, true), "75% · muted · MacBook Air Speakers\n"},
+		{"not muted", audio.BuiltIn(30, false), "30% · not muted · MacBook Air Speakers\n"},
+		{"muted", audio.BuiltIn(75, true), "75% · muted · MacBook Air Speakers\n"},
 		{"fixed volume", audio.FixedVolume("DELL U2720Q", true), "volume fixed by device · not muted · DELL U2720Q\n"},
 		{"fixed volume, no mute", audio.FixedVolume("USB DAC", false), "volume fixed by device · mute not supported · USB DAC\n"},
 		{"no mute", audio.State{Volume: 50, Device: "Line Out", VolumeSettable: true}, "50% · mute not supported · Line Out\n"},
@@ -57,7 +57,7 @@ func TestStatus(t *testing.T) {
 func TestAudioFailureExits1(t *testing.T) {
 	for _, cmd := range []string{"get", "status", "mute", "unmute", "toggle"} {
 		t.Run(cmd, func(t *testing.T) {
-			fake := audio.NewFake(audio.Speakers(30, false))
+			fake := audio.NewFake(audio.BuiltIn(30, false))
 			fake.Fail(errors.New("no default output device"))
 			r := run(t, fake, cmd)
 			if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, "no default output device") {
@@ -75,7 +75,7 @@ func TestGetOnFixedVolumeDeviceFails(t *testing.T) {
 }
 
 func TestHelpSpellingsPrintTheSameUsage(t *testing.T) {
-	port := audio.NewFake(audio.Speakers(30, false))
+	port := audio.NewFake(audio.BuiltIn(30, false))
 	want := run(t, port, "help")
 	if want.code != 0 || want.stderr != "" || !strings.Contains(want.stdout, "Usage:") {
 		t.Fatalf("help: got %+v, want code 0, usage on stdout, no stderr", want)
@@ -88,7 +88,7 @@ func TestHelpSpellingsPrintTheSameUsage(t *testing.T) {
 }
 
 func TestHelpSaysNoArgumentsOpensTheRemote(t *testing.T) {
-	r := run(t, audio.NewFake(audio.Speakers(30, false)), "help")
+	r := run(t, audio.NewFake(audio.BuiltIn(30, false)), "help")
 	_, usageSection, _ := strings.Cut(r.stdout, "Usage:\n")
 	usageSection, _, _ = strings.Cut(usageSection, "\n\n")
 	found := false
@@ -116,7 +116,7 @@ func listedCommands(usage string) []string {
 }
 
 func TestHelpListsExactlyTheCommandsThatExist(t *testing.T) {
-	port := audio.NewFake(audio.Speakers(30, false))
+	port := audio.NewFake(audio.BuiltIn(30, false))
 	listed := listedCommands(run(t, port, "help").stdout)
 	want := []string{"get", "status", "set", "up", "down", "mute", "unmute", "toggle", "help", "version"}
 	if !slices.Equal(listed, want) {
@@ -132,7 +132,7 @@ func TestHelpListsExactlyTheCommandsThatExist(t *testing.T) {
 }
 
 func TestVersionDefaultsToDev(t *testing.T) {
-	r := run(t, audio.NewFake(audio.Speakers(30, false)), "version")
+	r := run(t, audio.NewFake(audio.BuiltIn(30, false)), "version")
 	if r.code != 0 || r.stdout != "hush dev\n" || r.stderr != "" {
 		t.Fatalf("got %+v, want code 0, stdout \"hush dev\\n\", no stderr", r)
 	}
@@ -157,12 +157,12 @@ func TestUsageErrorsExit2(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fake := audio.NewFake(audio.Speakers(30, false))
+			fake := audio.NewFake(audio.BuiltIn(30, false))
 			r := run(t, fake, tt.args...)
 			if r.code != 2 || r.stdout != "" || !strings.Contains(r.stderr, tt.want) {
 				t.Fatalf("got %+v, want code 2, no stdout, %q on stderr", r, tt.want)
 			}
-			if fake.Current() != audio.Speakers(30, false) {
+			if fake.Current() != audio.BuiltIn(30, false) {
 				t.Errorf("state changed to %+v", fake.Current())
 			}
 		})
@@ -182,12 +182,12 @@ func TestMuteAndUnmuteSetMuteAndLeaveTheVolume(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(fmt.Sprintf("%s when muted=%v", tt.cmd, tt.start), func(t *testing.T) {
-			fake := audio.NewFake(audio.Speakers(40, tt.start))
+			fake := audio.NewFake(audio.BuiltIn(40, tt.start))
 			r := run(t, fake, tt.cmd)
 			if r.code != 0 || r.stdout != "" || r.stderr != "" {
 				t.Fatalf("got %+v, want code 0, no output", r)
 			}
-			if got, want := fake.Current(), audio.Speakers(40, tt.wantMuted); got != want {
+			if got, want := fake.Current(), audio.BuiltIn(40, tt.wantMuted); got != want {
 				t.Fatalf("state %+v, want %+v", got, want)
 			}
 		})
@@ -195,13 +195,13 @@ func TestMuteAndUnmuteSetMuteAndLeaveTheVolume(t *testing.T) {
 }
 
 func TestToggleFlipsMuteAndLeavesTheVolume(t *testing.T) {
-	fake := audio.NewFake(audio.Speakers(40, false))
+	fake := audio.NewFake(audio.BuiltIn(40, false))
 	for _, wantMuted := range []bool{true, false} {
 		r := run(t, fake, "toggle")
 		if r.code != 0 || r.stdout != "" || r.stderr != "" {
 			t.Fatalf("got %+v, want code 0, no output", r)
 		}
-		if got, want := fake.Current(), audio.Speakers(40, wantMuted); got != want {
+		if got, want := fake.Current(), audio.BuiltIn(40, wantMuted); got != want {
 			t.Fatalf("state %+v, want %+v", got, want)
 		}
 	}
@@ -240,12 +240,12 @@ func TestMuteCommandsWorkOnFixedVolumeDevice(t *testing.T) {
 
 func TestSetSetsTheVolume(t *testing.T) {
 	for n := 0; n <= 100; n++ {
-		fake := audio.NewFake(audio.Speakers(30, true))
+		fake := audio.NewFake(audio.BuiltIn(30, true))
 		r := run(t, fake, "set", strconv.Itoa(n))
 		if r.code != 0 || r.stdout != "" || r.stderr != "" {
 			t.Fatalf("set %d: got %+v, want code 0 and no output", n, r)
 		}
-		if got := fake.Current(); got != audio.Speakers(n, true) {
+		if got := fake.Current(); got != audio.BuiltIn(n, true) {
 			t.Fatalf("set %d: state %+v, want Volume %d and Mute unchanged", n, got, n)
 		}
 	}
@@ -278,12 +278,12 @@ func TestUpAndDownChangeTheVolume(t *testing.T) {
 		for _, muted := range []bool{false, true} {
 			name := fmt.Sprintf("%s from %d, muted %v", strings.Join(tt.args, " "), tt.from, muted)
 			t.Run(name, func(t *testing.T) {
-				fake := audio.NewFake(audio.Speakers(tt.from, muted))
+				fake := audio.NewFake(audio.BuiltIn(tt.from, muted))
 				r := run(t, fake, tt.args...)
 				if r.code != 0 || r.stdout != "" || r.stderr != "" {
 					t.Fatalf("got %+v, want code 0 and no output", r)
 				}
-				if got := fake.Current(); got != audio.Speakers(tt.want, muted) {
+				if got := fake.Current(); got != audio.BuiltIn(tt.want, muted) {
 					t.Fatalf("state %+v, want Volume %d and Mute unchanged", got, tt.want)
 				}
 			})
@@ -310,12 +310,12 @@ func TestVolumeUsageErrorsExit2WithoutTouchingTheVolume(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
-			fake := audio.NewFake(audio.Speakers(30, false))
+			fake := audio.NewFake(audio.BuiltIn(30, false))
 			r := run(t, fake, tt.args...)
 			if r.code != 2 || r.stdout != "" || !strings.Contains(r.stderr, tt.want) {
 				t.Fatalf("got %+v, want code 2, no stdout, %q on stderr", r, tt.want)
 			}
-			if fake.Current() != audio.Speakers(30, false) {
+			if fake.Current() != audio.BuiltIn(30, false) {
 				t.Errorf("state changed to %+v", fake.Current())
 			}
 		})
@@ -342,7 +342,7 @@ func TestVolumeCommandsOnFixedVolumeDeviceFail(t *testing.T) {
 func TestVolumeCommandsReportAudioFailure(t *testing.T) {
 	for _, args := range [][]string{{"set", "40"}, {"up"}, {"down"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			fake := audio.NewFake(audio.Speakers(30, false))
+			fake := audio.NewFake(audio.BuiltIn(30, false))
 			fake.Fail(errors.New("no default output device"))
 			r := run(t, fake, args...)
 			if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, "no default output device") {

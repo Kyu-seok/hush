@@ -10,6 +10,10 @@ import (
 	"github.com/Kyu-seok/hush/internal/audio"
 )
 
+// Step is how much one up or down action changes the Volume: the up and down
+// Commands given no N, the Remote's keys and its [ - ] and [ + ] buttons.
+const Step = 5
+
 // Clamp limits a Volume to 0–100.
 func Clamp(volume int) int {
 	return min(max(volume, 0), 100)

@@ -156,9 +156,6 @@ func statusLine(s audio.State) string {
 	return volume + " · " + mute + " · " + s.Device
 }
 
-// Step is how much up and down change the Volume when given no N.
-const Step = 5
-
 // set sets the Volume to its one argument, 0-100.
 func set(e env) error {
 	if len(e.args) != 1 {
@@ -172,10 +169,10 @@ func set(e env) error {
 }
 
 // change returns the up (adjust.Up) or down (adjust.Down) Command: it changes
-// the Volume by its optional argument N (default Step), clamping to 0-100.
+// the Volume by its optional argument N (default adjust.Step), clamping to 0-100.
 func change(by func(n int) func(current int) int) func(env) error {
 	return func(e env) error {
-		n := Step
+		n := adjust.Step
 		switch len(e.args) {
 		case 0:
 		case 1:

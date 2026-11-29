@@ -31,7 +31,7 @@ func TestFixedVolumeDeviceGreysOutTheVolumeBar(t *testing.T) {
 		t.Error("on a Fixed-volume device the layout should mark the Volume bar disabled")
 	}
 
-	normal := openRemote(t, audio.Speakers(50, false), 40, 20)
+	normal := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	if greyed(normal.view().Content, "░") || greyed(normal.view().Content, "█") {
 		t.Error("on a normal Output device the Volume bar should not be greyed out")
 	}
@@ -103,7 +103,7 @@ func TestVolumeKeysOnAFixedVolumeDeviceLeaveTheViewAlone(t *testing.T) {
 }
 
 func TestSyncTickFollowsTheOutputDeviceFromNormalToFixedAndBack(t *testing.T) {
-	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	deviceName := func() string { return strings.TrimSpace(strings.Join(r.cells(remote.DeviceName), "")) }
 
 	r.fake.Set(audio.FixedVolume("LG HDR 4K", false))
@@ -188,7 +188,7 @@ func underSGR(raw, label, on, off string) bool {
 
 func TestStepButtonsAreGreyedOutOnAFixedVolumeDevice(t *testing.T) {
 	fixed := openRemote(t, audio.FixedVolume("DELL U2720Q", true), 40, 20)
-	normal := openRemote(t, audio.Speakers(50, false), 40, 20)
+	normal := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	for _, c := range []remote.Control{remote.MinusButton, remote.PlusButton} {
 		if fixed.layout().Enabled(c) {
 			t.Errorf("on a Fixed-volume device the layout should mark %v disabled", c)
@@ -245,7 +245,7 @@ func TestTapOnMuteWorksOnAFixedVolumeDeviceWithMute(t *testing.T) {
 }
 
 func TestTapsFollowTheOutputDeviceAfterASyncTick(t *testing.T) {
-	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	r.fake.Set(audio.FixedVolume("LG HDR 4K", false))
 	r.sendTick()
 	r.tap(remote.PlusButton)
@@ -253,7 +253,7 @@ func TestTapsFollowTheOutputDeviceAfterASyncTick(t *testing.T) {
 	if s := r.fake.Current(); s != audio.FixedVolume("LG HDR 4K", false) {
 		t.Errorf("taps on the Fixed-volume device changed the state to %+v", s)
 	}
-	r.fake.Set(audio.Speakers(50, false))
+	r.fake.Set(audio.BuiltIn(50, false))
 	r.sendTick()
 	r.tap(remote.PlusButton)
 	r.tap(remote.MuteButton)

@@ -22,7 +22,7 @@ func (r *remoteUnderTest) bar() remote.Rect {
 
 func TestPressOnTheBarsEndsSetsTheVolumeTo0And100(t *testing.T) {
 	for _, size := range sizes {
-		r := openRemote(t, audio.Speakers(50, false), size[0], size[1])
+		r := openRemote(t, audio.BuiltIn(50, false), size[0], size[1])
 		bar := r.bar()
 		for row := bar.Y; row < bar.Y+bar.H; row++ {
 			r.sendPress(bar.X, row, tea.MouseLeft)
@@ -75,7 +75,7 @@ func TestBarVolumeMapsColumnsLinearlyAndClampsPastTheEnds(t *testing.T) {
 
 func TestPressOnTheBarJumpsToTheVolumeUnderTheFinger(t *testing.T) {
 	for _, size := range sizes {
-		r := openRemote(t, audio.Speakers(50, false), size[0], size[1])
+		r := openRemote(t, audio.BuiltIn(50, false), size[0], size[1])
 		bar := r.bar()
 		prev := -1
 		for x := bar.X; x < bar.X+bar.W; x++ {
@@ -95,7 +95,7 @@ func TestPressOnTheBarJumpsToTheVolumeUnderTheFinger(t *testing.T) {
 
 func TestDraggingAlongTheBarMakesTheVolumeFollowThePointer(t *testing.T) {
 	for _, size := range sizes {
-		r := openRemote(t, audio.Speakers(50, false), size[0], size[1])
+		r := openRemote(t, audio.BuiltIn(50, false), size[0], size[1])
 		bar := r.bar()
 		mid := bar.X + bar.W/2
 		r.sendPress(mid, bar.Y, tea.MouseLeft)
@@ -122,7 +122,7 @@ func TestDraggingAlongTheBarMakesTheVolumeFollowThePointer(t *testing.T) {
 func TestReleaseEndsTheDrag(t *testing.T) {
 	// SGR reports the button on release; the X10 fallback reports none.
 	for _, button := range []tea.MouseButton{tea.MouseLeft, tea.MouseNone} {
-		r := openRemote(t, audio.Speakers(50, false), 40, 20)
+		r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 		bar := r.bar()
 		r.sendPress(bar.X, bar.Y, tea.MouseLeft)
 		r.sendMotion(bar.X+2, bar.Y, tea.MouseLeft)
@@ -137,7 +137,7 @@ func TestReleaseEndsTheDrag(t *testing.T) {
 }
 
 func TestADragThatStartsOutsideTheBarChangesNothing(t *testing.T) {
-	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	bar := r.bar()
 	starts := [][2]int{
 		{bar.X + bar.W/2, bar.Y - 1},     // just above
@@ -153,14 +153,14 @@ func TestADragThatStartsOutsideTheBarChangesNothing(t *testing.T) {
 			r.sendMotion(col, bar.Y, tea.MouseLeft)
 		}
 		r.sendRelease(bar.X, bar.Y, tea.MouseLeft)
-		if s := r.fake.Current(); s != audio.Speakers(50, false) {
+		if s := r.fake.Current(); s != audio.BuiltIn(50, false) {
 			t.Errorf("drag from (%d,%d) across the bar changed the state to %+v", start[0], start[1], s)
 		}
 	}
 }
 
 func TestADragThatStartsOnAButtonDoesNotSteerTheVolume(t *testing.T) {
-	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	bar := r.bar()
 	r.tap(remote.PlusButton) // leaves the Remote with a finished tap
 	x, y := r.centre(remote.MinusButton)
@@ -174,11 +174,11 @@ func TestADragThatStartsOnAButtonDoesNotSteerTheVolume(t *testing.T) {
 }
 
 func TestARightButtonDragOnTheBarChangesNothing(t *testing.T) {
-	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	bar := r.bar()
 	r.sendPress(bar.X, bar.Y, tea.MouseRight)
 	r.sendMotion(bar.X+bar.W-1, bar.Y, tea.MouseRight)
-	if s := r.fake.Current(); s != audio.Speakers(50, false) {
+	if s := r.fake.Current(); s != audio.BuiltIn(50, false) {
 		t.Errorf("right-button drag on the bar changed the state to %+v", s)
 	}
 }
@@ -200,7 +200,7 @@ func TestDraggingOnAFixedVolumeDeviceChangesNothing(t *testing.T) {
 }
 
 func TestADragEndsWhenTheDeviceTurnsFixedVolumeMidDrag(t *testing.T) {
-	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	bar := r.bar()
 	r.sendPress(bar.X, bar.Y, tea.MouseLeft) // Volume 0
 	r.fake.Set(audio.FixedVolume("DELL U2720Q", true))
@@ -210,7 +210,7 @@ func TestADragEndsWhenTheDeviceTurnsFixedVolumeMidDrag(t *testing.T) {
 		t.Errorf("motion on a Fixed-volume device changed the state to %+v", s)
 	}
 	// Back to a settable device with the finger still down: the drag is over.
-	r.fake.Set(audio.Speakers(20, false))
+	r.fake.Set(audio.BuiltIn(20, false))
 	r.sendTick()
 	r.sendMotion(bar.X+bar.W-1, bar.Y, tea.MouseLeft)
 	if got := r.fake.Current().Volume; got != 20 {
@@ -220,7 +220,7 @@ func TestADragEndsWhenTheDeviceTurnsFixedVolumeMidDrag(t *testing.T) {
 
 func TestARightOrMiddleClickMidDragDoesNotEndTheDrag(t *testing.T) {
 	for _, button := range []tea.MouseButton{tea.MouseRight, tea.MouseMiddle} {
-		r := openRemote(t, audio.Speakers(50, false), 40, 20)
+		r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 		bar := r.bar()
 		r.sendPress(bar.X, bar.Y, tea.MouseLeft) // Volume 0, dragging
 		r.sendPress(bar.X+bar.W/2, bar.Y, button)
@@ -240,7 +240,7 @@ func TestARightOrMiddleClickMidDragDoesNotEndTheDrag(t *testing.T) {
 // the rightmost (Volume 100) fills it all.
 func TestTheFillEndsUnderTheFingerAfterATapOnTheBar(t *testing.T) {
 	for _, size := range sizes {
-		r := openRemote(t, audio.Speakers(50, false), size[0], size[1])
+		r := openRemote(t, audio.BuiltIn(50, false), size[0], size[1])
 		bar := r.bar()
 		for k := range bar.W {
 			r.sendPress(bar.X+k, bar.Y, tea.MouseLeft)

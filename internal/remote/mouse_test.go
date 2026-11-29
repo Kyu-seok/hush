@@ -6,8 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Kyu-seok/hush/internal/adjust"
 	"github.com/Kyu-seok/hush/internal/audio"
-	"github.com/Kyu-seok/hush/internal/commands"
 	"github.com/Kyu-seok/hush/internal/remote"
 )
 
@@ -33,7 +33,7 @@ var allControls = []remote.Control{
 var sizes = append(append([][2]int{}, narrowSizes...), wideSizes...)
 
 func TestViewTurnsOnCellMotionMouseReporting(t *testing.T) {
-	r := openRemote(t, audio.Speakers(30, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(30, false), 40, 20)
 	if got := r.view().MouseMode; got != tea.MouseModeCellMotion {
 		t.Fatalf("MouseMode = %v, want cell motion (the mode mosh and herdr pass on)", got)
 	}
@@ -41,7 +41,7 @@ func TestViewTurnsOnCellMotionMouseReporting(t *testing.T) {
 
 func TestButtonsAreBorderedTargetsAtLeastThreeRowsTall(t *testing.T) {
 	for _, size := range sizes {
-		r := openRemote(t, audio.Speakers(30, false), size[0], size[1])
+		r := openRemote(t, audio.BuiltIn(30, false), size[0], size[1])
 		for _, b := range buttons {
 			rows := r.cells(b.control)
 			if len(rows) < 3 {
@@ -71,7 +71,7 @@ func TestButtonsAreBorderedTargetsAtLeastThreeRowsTall(t *testing.T) {
 
 func TestButtonsFitOnScreenAndDoNotOverlapOtherControls(t *testing.T) {
 	for _, size := range sizes {
-		r := openRemote(t, audio.Speakers(100, true), size[0], size[1])
+		r := openRemote(t, audio.BuiltIn(100, true), size[0], size[1])
 		l := r.layout()
 		for _, b := range buttons {
 			rect := l.Rect(b.control)
@@ -88,7 +88,7 @@ func TestButtonsFitOnScreenAndDoNotOverlapOtherControls(t *testing.T) {
 }
 
 func TestLayoutAtFindsTheControlUnderACell(t *testing.T) {
-	r := openRemote(t, audio.Speakers(30, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(30, false), 40, 20)
 	l := r.layout()
 	for _, c := range allControls {
 		rect := l.Rect(c)
@@ -110,15 +110,15 @@ func TestMinusAndPlusChangeTheVolumeByOneStepFromAnyCellInside(t *testing.T) {
 		control remote.Control
 		want    int
 	}{
-		{remote.MinusButton, 50 - commands.Step},
-		{remote.PlusButton, 50 + commands.Step},
+		{remote.MinusButton, 50 - adjust.Step},
+		{remote.PlusButton, 50 + adjust.Step},
 	}
 	for _, size := range sizes {
 		for _, tt := range tests {
-			rect := openRemote(t, audio.Speakers(50, false), size[0], size[1]).layout().Rect(tt.control)
+			rect := openRemote(t, audio.BuiltIn(50, false), size[0], size[1]).layout().Rect(tt.control)
 			for y := rect.Y; y < rect.Y+rect.H; y++ {
 				for x := rect.X; x < rect.X+rect.W; x++ {
-					r := openRemote(t, audio.Speakers(50, true), size[0], size[1])
+					r := openRemote(t, audio.BuiltIn(50, true), size[0], size[1])
 					if r.sendPress(x, y, tea.MouseLeft) {
 						t.Errorf("%v press at (%d, %d) quit the Remote", tt.control, x, y)
 					}
@@ -132,13 +132,13 @@ func TestMinusAndPlusChangeTheVolumeByOneStepFromAnyCellInside(t *testing.T) {
 }
 
 func TestMinusAndPlusClampAt0And100(t *testing.T) {
-	r := openRemote(t, audio.Speakers(98, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(98, false), 40, 20)
 	r.tap(remote.PlusButton)
 	r.tap(remote.PlusButton)
 	if got := r.fake.Current().Volume; got != 100 {
 		t.Errorf("+ twice from 98: Volume = %d, want 100", got)
 	}
-	r.fake.Set(audio.Speakers(3, false))
+	r.fake.Set(audio.BuiltIn(3, false))
 	r.tap(remote.MinusButton)
 	r.tap(remote.MinusButton)
 	if got := r.fake.Current().Volume; got != 0 {
@@ -147,7 +147,7 @@ func TestMinusAndPlusClampAt0And100(t *testing.T) {
 }
 
 func TestMuteButtonTogglesMuteAndShowsItAtOnce(t *testing.T) {
-	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	r.tap(remote.MuteButton)
 	if s := r.fake.Current(); !s.Muted || s.Volume != 50 {
 		t.Fatalf("after tapping MUTE: %+v, want muted at Volume 50", s)
@@ -162,7 +162,7 @@ func TestMuteButtonTogglesMuteAndShowsItAtOnce(t *testing.T) {
 }
 
 func TestTappingPlusUpdatesTheViewAtOnce(t *testing.T) {
-	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	r.tap(remote.PlusButton)
 	if got := r.cells(remote.VolumeNumber); got[0] != "███ ███" || got[2] != "███ ███" || got[3] != "  █   █" {
 		t.Errorf("after + from 50 the Volume number reads\n%v\nwant 55", got)
@@ -176,7 +176,7 @@ func TestQuitButtonQuitsWhenThePressIsReleased(t *testing.T) {
 	// SGR reports the button on release; the X10 fallback reports none.
 	for _, button := range []tea.MouseButton{tea.MouseLeft, tea.MouseNone} {
 		for _, size := range sizes {
-			r := openRemote(t, audio.Speakers(50, false), size[0], size[1])
+			r := openRemote(t, audio.BuiltIn(50, false), size[0], size[1])
 			x, y := r.centre(remote.QuitButton)
 			if r.sendPress(x, y, tea.MouseLeft) {
 				t.Errorf("%dx%d: a left press on ✕ quit before its release", size[0], size[1])
@@ -184,7 +184,7 @@ func TestQuitButtonQuitsWhenThePressIsReleased(t *testing.T) {
 			if !r.sendRelease(x, y, button) {
 				t.Errorf("%dx%d: the release (%v) after a press on ✕ did not quit the Remote", size[0], size[1], button)
 			}
-			if s := r.fake.Current(); s != audio.Speakers(50, false) {
+			if s := r.fake.Current(); s != audio.BuiltIn(50, false) {
 				t.Errorf("✕ changed the state to %+v", s)
 			}
 		}
@@ -194,7 +194,7 @@ func TestQuitButtonQuitsWhenThePressIsReleased(t *testing.T) {
 // A press-and-hold on ✕ still quits: the Remote stops waiting for the
 // release after a short timeout.
 func TestQuitButtonQuitsAfterATimeoutWithoutARelease(t *testing.T) {
-	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	x, y := r.centre(remote.QuitButton)
 	r.sendPress(x, y, tea.MouseLeft)
 	if !r.send(remote.QuitTimeoutMsg{}) {
@@ -203,7 +203,7 @@ func TestQuitButtonQuitsAfterATimeoutWithoutARelease(t *testing.T) {
 }
 
 func TestAQuitTimeoutWithoutAPressOnQuitDoesNothing(t *testing.T) {
-	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	if r.send(remote.QuitTimeoutMsg{}) {
 		t.Error("a quit timeout with no press on ✕ quit the Remote")
 	}
@@ -212,7 +212,7 @@ func TestAQuitTimeoutWithoutAPressOnQuitDoesNothing(t *testing.T) {
 // Between the press on ✕ and quitting, nothing else acts: not the keys, not
 // taps, not a right-button release, not a drag.
 func TestAfterAPressOnQuitOtherInputDoesNothing(t *testing.T) {
-	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	x, y := r.centre(remote.QuitButton)
 	r.sendPress(x, y, tea.MouseLeft)
 	for _, key := range []string{"up", "down", "m", "+"} {
@@ -232,7 +232,7 @@ func TestAfterAPressOnQuitOtherInputDoesNothing(t *testing.T) {
 			t.Errorf("%T %+v after a press on ✕ quit the Remote", msg, msg)
 		}
 	}
-	if s := r.fake.Current(); s != audio.Speakers(50, false) {
+	if s := r.fake.Current(); s != audio.BuiltIn(50, false) {
 		t.Errorf("input after a press on ✕ changed the state to %+v", s)
 	}
 	if !r.sendRelease(x, y, tea.MouseLeft) {
@@ -242,28 +242,28 @@ func TestAfterAPressOnQuitOtherInputDoesNothing(t *testing.T) {
 
 func TestReleaseTriggersNothing(t *testing.T) {
 	for _, b := range buttons {
-		r := openRemote(t, audio.Speakers(50, false), 40, 20)
+		r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 		x, y := r.centre(b.control)
 		if r.sendRelease(x, y, tea.MouseLeft) {
 			t.Errorf("a release on %v quit the Remote", b.control)
 		}
-		if s := r.fake.Current(); s != audio.Speakers(50, false) {
+		if s := r.fake.Current(); s != audio.BuiltIn(50, false) {
 			t.Errorf("a release on %v changed the state to %+v", b.control, s)
 		}
 	}
 }
 
 func TestATapTriggersAButtonOnce(t *testing.T) {
-	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 	r.tap(remote.PlusButton)
-	if got, want := r.fake.Current().Volume, 50+commands.Step; got != want {
+	if got, want := r.fake.Current().Volume, 50+adjust.Step; got != want {
 		t.Errorf("one tap on +: Volume = %d, want %d", got, want)
 	}
 }
 
 func TestHoldingAPressDoesNotRepeat(t *testing.T) {
 	for _, b := range []remote.Control{remote.MinusButton, remote.PlusButton, remote.MuteButton} {
-		r := openRemote(t, audio.Speakers(50, false), 40, 20)
+		r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 		x, y := r.centre(b)
 		r.sendPress(x, y, tea.MouseLeft)
 		after := r.fake.Current()
@@ -284,12 +284,12 @@ func TestHoldingAPressDoesNotRepeat(t *testing.T) {
 func TestRightAndMiddlePressesChangeNothing(t *testing.T) {
 	for _, button := range []tea.MouseButton{tea.MouseRight, tea.MouseMiddle} {
 		for _, b := range buttons {
-			r := openRemote(t, audio.Speakers(50, false), 40, 20)
+			r := openRemote(t, audio.BuiltIn(50, false), 40, 20)
 			x, y := r.centre(b.control)
 			if r.sendPress(x, y, button) {
 				t.Errorf("%v press on %v quit the Remote", button, b.control)
 			}
-			if s := r.fake.Current(); s != audio.Speakers(50, false) {
+			if s := r.fake.Current(); s != audio.BuiltIn(50, false) {
 				t.Errorf("%v press on %v changed the state to %+v", button, b.control, s)
 			}
 		}
@@ -298,7 +298,7 @@ func TestRightAndMiddlePressesChangeNothing(t *testing.T) {
 
 func TestPressesJustOutsideEachButtonChangeNothing(t *testing.T) {
 	for _, size := range sizes {
-		l := openRemote(t, audio.Speakers(50, false), size[0], size[1]).layout()
+		l := openRemote(t, audio.BuiltIn(50, false), size[0], size[1]).layout()
 		for _, b := range buttons {
 			rect := l.Rect(b.control)
 			for _, cell := range ring(rect) {
@@ -306,11 +306,11 @@ func TestPressesJustOutsideEachButtonChangeNothing(t *testing.T) {
 				if x < 0 || y < 0 || x >= size[0] || y >= size[1] {
 					continue
 				}
-				r := openRemote(t, audio.Speakers(50, false), size[0], size[1])
+				r := openRemote(t, audio.BuiltIn(50, false), size[0], size[1])
 				if r.sendPress(x, y, tea.MouseLeft) {
 					t.Errorf("%dx%d: press at (%d, %d), just outside %v, quit the Remote", size[0], size[1], x, y, b.control)
 				}
-				if s := r.fake.Current(); s != audio.Speakers(50, false) {
+				if s := r.fake.Current(); s != audio.BuiltIn(50, false) {
 					t.Errorf("%dx%d: press at (%d, %d), just outside %v, changed the state to %+v", size[0], size[1], x, y, b.control, s)
 				}
 			}
@@ -323,7 +323,7 @@ func TestPressesJustOutsideEachButtonChangeNothing(t *testing.T) {
 // sets the Volume.)
 func TestPressesOffTheButtonsChangeNothing(t *testing.T) {
 	for _, size := range sizes {
-		r := openRemote(t, audio.Speakers(50, false), size[0], size[1])
+		r := openRemote(t, audio.BuiltIn(50, false), size[0], size[1])
 		l := r.layout()
 		before := r.screen()
 		for y := range size[1] {
@@ -335,7 +335,7 @@ func TestPressesOffTheButtonsChangeNothing(t *testing.T) {
 					t.Errorf("%dx%d: press at (%d, %d) quit the Remote", size[0], size[1], x, y)
 				}
 				r.sendRelease(x, y, tea.MouseLeft)
-				if s := r.fake.Current(); s != audio.Speakers(50, false) {
+				if s := r.fake.Current(); s != audio.BuiltIn(50, false) {
 					t.Fatalf("%dx%d: press at (%d, %d) changed the state to %+v", size[0], size[1], x, y, s)
 				}
 			}
