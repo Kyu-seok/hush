@@ -198,3 +198,22 @@ func TestDraggingOnAFixedVolumeDeviceChangesNothing(t *testing.T) {
 		t.Errorf("a drag on a Fixed-volume device showed an error:\n%s", screen)
 	}
 }
+
+func TestADragEndsWhenTheDeviceTurnsFixedVolumeMidDrag(t *testing.T) {
+	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	bar := r.bar()
+	r.sendPress(bar.X, bar.Y, tea.MouseLeft) // Volume 0
+	r.fake.Set(audio.FixedVolume("DELL U2720Q", true))
+	r.sendTick()
+	r.sendMotion(bar.X+bar.W-1, bar.Y, tea.MouseLeft)
+	if s := r.fake.Current(); s != audio.FixedVolume("DELL U2720Q", true) {
+		t.Errorf("motion on a Fixed-volume device changed the state to %+v", s)
+	}
+	// Back to a settable device with the finger still down: the drag is over.
+	r.fake.Set(audio.Speakers(20, false))
+	r.sendTick()
+	r.sendMotion(bar.X+bar.W-1, bar.Y, tea.MouseLeft)
+	if got := r.fake.Current().Volume; got != 20 {
+		t.Errorf("motion after the bar was disabled mid-drag: Volume = %d, want 20 unchanged", got)
+	}
+}

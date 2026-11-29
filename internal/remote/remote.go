@@ -68,6 +68,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseClickMsg:
 		return m.press(msg.Mouse())
 	case tea.MouseMotionMsg:
+		// A drag ends for good if the bar goes disabled under it (the Output
+		// device turned Fixed-volume), so it can't jump a later device.
+		m.dragging = m.dragging && m.Layout().Enabled(VolumeBar)
 		if m.dragging {
 			m.setFromBar(msg.Mouse().X)
 		}
