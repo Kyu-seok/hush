@@ -75,8 +75,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setFromBar(msg.Mouse().X)
 		}
 	case tea.MouseReleaseMsg:
-		// Any release ends a drag: the X10 fallback doesn't say which button.
-		m.dragging = false
+		// A left release ends a drag, and so does a release that doesn't say
+		// which button (the X10 fallback). Another button letting go, like a
+		// right click mid-drag, doesn't.
+		if b := msg.Mouse().Button; b == tea.MouseLeft || b == tea.MouseNone {
+			m.dragging = false
+		}
 	case SyncMsg:
 		m.refresh()
 		return m, syncTick()
@@ -104,12 +108,13 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 // press handles a mouse press. Controls act on press, not release, so they
 // work whether Moshi sends a quick tap or a press-and-hold; a held press
-// sends no more presses, so nothing repeats. Only the left button counts.
+// sends no more presses, so nothing repeats. Only the left button counts:
+// any other press is ignored entirely, so it can't end a drag either.
 func (m Model) press(mouse tea.Mouse) (tea.Model, tea.Cmd) {
-	m.dragging = false
 	if mouse.Button != tea.MouseLeft {
 		return m, nil
 	}
+	m.dragging = false
 	l := m.Layout()
 	c, ok := l.At(mouse.X, mouse.Y)
 	if !ok || !l.Enabled(c) {

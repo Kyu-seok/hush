@@ -217,3 +217,20 @@ func TestADragEndsWhenTheDeviceTurnsFixedVolumeMidDrag(t *testing.T) {
 		t.Errorf("motion after the bar was disabled mid-drag: Volume = %d, want 20 unchanged", got)
 	}
 }
+
+func TestARightOrMiddleClickMidDragDoesNotEndTheDrag(t *testing.T) {
+	for _, button := range []tea.MouseButton{tea.MouseRight, tea.MouseMiddle} {
+		r := openRemote(t, audio.Speakers(50, false), 40, 20)
+		bar := r.bar()
+		r.sendPress(bar.X, bar.Y, tea.MouseLeft) // Volume 0, dragging
+		r.sendPress(bar.X+bar.W/2, bar.Y, button)
+		r.sendRelease(bar.X+bar.W/2, bar.Y, button) // SGR says which button let go
+		if got := r.fake.Current().Volume; got != 0 {
+			t.Errorf("%v click mid-drag: Volume = %d, want 0 unchanged", button, got)
+		}
+		r.sendMotion(bar.X+bar.W-1, bar.Y, tea.MouseLeft)
+		if got := r.fake.Current().Volume; got != 100 {
+			t.Errorf("%v click mid-drag, then motion to the right end: Volume = %d, want 100 (the drag goes on)", button, got)
+		}
+	}
+}
