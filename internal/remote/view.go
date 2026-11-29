@@ -17,7 +17,11 @@ var (
 	deviceStyle = lipgloss.NewStyle().Bold(true)
 	hintStyle   = lipgloss.NewStyle().Faint(true)
 	errorStyle  = lipgloss.NewStyle().Bold(true)
-	muteStyle   = lipgloss.NewStyle().
+	// disabledStyle greys out a control that does nothing on this Output
+	// device. Faint plus bright black reads as grey on light and dark
+	// backgrounds alike.
+	disabledStyle = lipgloss.NewStyle().Faint(true).Foreground(lipgloss.BrightBlack)
+	muteStyle     = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			Width(muteWidth).Height(muteHeight).
 			Align(lipgloss.Center)
@@ -34,9 +38,9 @@ func (m Model) View() tea.View {
 	l := m.Layout()
 	layers := []*lipgloss.Layer{
 		place(l.Rect(DeviceName), deviceStyle.Render(ansi.Truncate(m.state.Device, l.Rect(DeviceName).W, "..."))),
-		place(l.Rect(VolumeNumber), bigNumber(m.state.Volume)),
-		place(l.Rect(VolumeBar), volumeBar(m.state.Volume, l.Rect(VolumeBar))),
-		place(l.Rect(MuteButton), m.muteButton()),
+		place(l.Rect(VolumeNumber), m.volumeNumber(l)),
+		place(l.Rect(VolumeBar), m.volumeBar(l)),
+		place(l.Rect(MuteButton), m.muteButton(l)),
 	}
 	hint := hintStyle.Render(ansi.Truncate(keyHint, l.Rect(KeyHint).W, ""))
 	if m.err != nil {
@@ -66,9 +70,32 @@ func volumeBar(volume int, r Rect) string {
 	return strings.Join(rows, "\n")
 }
 
-func (m Model) muteButton() string {
+// muteButton is MUTE, inverted MUTED while Mute is on, or a grey MUTE when
+// the Output device has no Mute.
+func (m Model) muteButton(l Layout) string {
+	if !l.Enabled(MuteButton) {
+		return muteStyle.Inherit(disabledStyle).BorderForeground(lipgloss.BrightBlack).Render("MUTE")
+	}
 	if m.state.Muted {
 		return muteStyle.Reverse(true).Render("MUTED")
 	}
 	return muteStyle.Render("MUTE")
+}
+
+// volumeNumber is the Volume as large digits, or "volume fixed by device" in
+// grey when the Output device is a Fixed-volume device.
+func (m Model) volumeNumber(l Layout) string {
+	if !l.Enabled(VolumeNumber) {
+		return disabledStyle.Render(ansi.Truncate(fixedNotice, l.Rect(VolumeNumber).W, "..."))
+	}
+	return bigNumber(m.state.Volume)
+}
+
+// volumeBar is the Volume bar, or an empty grey bar on a Fixed-volume
+// device, whose Volume means nothing.
+func (m Model) volumeBar(l Layout) string {
+	if !l.Enabled(VolumeBar) {
+		return disabledStyle.Render(volumeBar(0, l.Rect(VolumeBar)))
+	}
+	return volumeBar(m.state.Volume, l.Rect(VolumeBar))
 }

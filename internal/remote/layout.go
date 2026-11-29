@@ -56,6 +56,7 @@ func (r Rect) Contains(x, y int) bool {
 type Layout struct {
 	Width, Height int
 	rects         [numControls]Rect
+	disabled      [numControls]bool
 }
 
 // Rect returns the cells control c occupies. It is empty when the layout has
@@ -88,14 +89,22 @@ func Arrange(width, height int, s audio.State) Layout {
 	}
 	l.rects[DeviceName] = Rect{X: 1, Y: 0, W: max(width-2, 1), H: 1}
 
-	numberW := bigNumberWidth(s.Volume)
-	l.rects[VolumeNumber] = Rect{X: centred(width, numberW), Y: 2, W: numberW, H: digitHeight}
+	if s.VolumeSettable {
+		numberW := bigNumberWidth(s.Volume)
+		l.rects[VolumeNumber] = Rect{X: centred(width, numberW), Y: 2, W: numberW, H: digitHeight}
+	} else {
+		l.rects[VolumeNumber] = fixedNoticeRect(width)
+	}
 
 	l.rects[VolumeBar] = Rect{X: barMargin, Y: 8, W: max(width-2*barMargin, 1), H: barHeight}
 
 	l.rects[MuteButton] = Rect{X: centred(width, muteWidth), Y: 11, W: muteWidth, H: muteHeight}
 
 	l.rects[KeyHint] = Rect{X: 1, Y: 15, W: max(width-2, 1), H: 1}
+
+	for c := range numControls {
+		l.disabled[c] = !Enabled(c, s)
+	}
 	return l
 }
 
