@@ -169,16 +169,74 @@ func TestTappingPlusUpdatesTheViewAtOnce(t *testing.T) {
 	}
 }
 
-func TestQuitButtonQuitsOnPress(t *testing.T) {
-	for _, size := range sizes {
-		r := openRemote(t, audio.Speakers(50, false), size[0], size[1])
-		x, y := r.centre(remote.QuitButton)
-		if !r.sendPress(x, y, tea.MouseLeft) {
-			t.Errorf("%dx%d: a left press on ✕ did not quit the Remote", size[0], size[1])
+// ✕ acts on press: it stops taking input at once, but the Remote waits for
+// the finger to lift before it quits and restores the terminal, so the
+// release can't arrive after mouse reporting is off and print at the prompt.
+func TestQuitButtonQuitsWhenThePressIsReleased(t *testing.T) {
+	// SGR reports the button on release; the X10 fallback reports none.
+	for _, button := range []tea.MouseButton{tea.MouseLeft, tea.MouseNone} {
+		for _, size := range sizes {
+			r := openRemote(t, audio.Speakers(50, false), size[0], size[1])
+			x, y := r.centre(remote.QuitButton)
+			if r.sendPress(x, y, tea.MouseLeft) {
+				t.Errorf("%dx%d: a left press on ✕ quit before its release", size[0], size[1])
+			}
+			if !r.sendRelease(x, y, button) {
+				t.Errorf("%dx%d: the release (%v) after a press on ✕ did not quit the Remote", size[0], size[1], button)
+			}
+			if s := r.fake.Current(); s != audio.Speakers(50, false) {
+				t.Errorf("✕ changed the state to %+v", s)
+			}
 		}
-		if s := r.fake.Current(); s != audio.Speakers(50, false) {
-			t.Errorf("✕ changed the state to %+v", s)
+	}
+}
+
+// A press-and-hold on ✕ still quits: the Remote stops waiting for the
+// release after a short timeout.
+func TestQuitButtonQuitsAfterATimeoutWithoutARelease(t *testing.T) {
+	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	x, y := r.centre(remote.QuitButton)
+	r.sendPress(x, y, tea.MouseLeft)
+	if !r.send(remote.QuitTimeoutMsg{}) {
+		t.Error("the quit timeout after a press on ✕ did not quit the Remote")
+	}
+}
+
+func TestAQuitTimeoutWithoutAPressOnQuitDoesNothing(t *testing.T) {
+	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	if r.send(remote.QuitTimeoutMsg{}) {
+		t.Error("a quit timeout with no press on ✕ quit the Remote")
+	}
+}
+
+// Between the press on ✕ and quitting, nothing else acts: not the keys, not
+// taps, not a right-button release, not a drag.
+func TestAfterAPressOnQuitOtherInputDoesNothing(t *testing.T) {
+	r := openRemote(t, audio.Speakers(50, false), 40, 20)
+	x, y := r.centre(remote.QuitButton)
+	r.sendPress(x, y, tea.MouseLeft)
+	for _, key := range []string{"up", "down", "m", "+"} {
+		if r.sendKey(key) {
+			t.Errorf("%q after a press on ✕ quit the Remote", key)
 		}
+	}
+	px, py := r.centre(remote.PlusButton)
+	bx, by := r.centre(remote.VolumeBar)
+	for _, msg := range []tea.Msg{
+		tea.MouseClickMsg{X: px, Y: py, Button: tea.MouseLeft},
+		tea.MouseClickMsg{X: bx, Y: by, Button: tea.MouseLeft},
+		tea.MouseMotionMsg{X: bx + 3, Y: by, Button: tea.MouseLeft},
+		tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseRight},
+	} {
+		if r.send(msg) {
+			t.Errorf("%T %+v after a press on ✕ quit the Remote", msg, msg)
+		}
+	}
+	if s := r.fake.Current(); s != audio.Speakers(50, false) {
+		t.Errorf("input after a press on ✕ changed the state to %+v", s)
+	}
+	if !r.sendRelease(x, y, tea.MouseLeft) {
+		t.Error("the left release did not quit the Remote")
 	}
 }
 

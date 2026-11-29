@@ -20,6 +20,7 @@ type Model struct {
 	err           error // the last failure talking to the audio port, if any
 	width, height int
 	dragging      bool // a press on the Volume bar is held: motion sets the Volume
+	quitting      bool // ✕ was pressed: waiting for its release (or QuitTimeoutMsg) to quit
 }
 
 // New returns a Remote over port, showing the port's current state.
@@ -58,8 +59,18 @@ func syncTick() tea.Cmd {
 	return tea.Tick(SyncInterval, func(time.Time) tea.Msg { return SyncMsg{} })
 }
 
+// QuitTimeout is how long the Remote waits, after a press on ✕, for the
+// release before it quits anyway (a press-and-hold).
+const QuitTimeout = 300 * time.Millisecond
+
+// QuitTimeoutMsg ends the wait for ✕'s release: on it the Remote quits.
+type QuitTimeoutMsg struct{}
+
 // Update implements tea.Model.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.quitting {
+		return m.waitToQuit(msg)
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -75,10 +86,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setFromBar(msg.Mouse().X)
 		}
 	case tea.MouseReleaseMsg:
-		// A left release ends a drag, and so does a release that doesn't say
-		// which button (the X10 fallback). Another button letting go, like a
-		// right click mid-drag, doesn't.
-		if b := msg.Mouse().Button; b == tea.MouseLeft || b == tea.MouseNone {
+		// Another button letting go, like a right click mid-drag, doesn't end
+		// the drag.
+		if leftRelease(msg.Mouse()) {
 			m.dragging = false
 		}
 	case SyncMsg:
@@ -128,12 +138,45 @@ func (m Model) press(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	case MuteButton:
 		m.act(adjust.Mute(m.port, adjust.Toggle))
 	case QuitButton:
-		return m, tea.Quit
+		// ✕ acts on press, but the terminal is restored only once the
+		// finger lifts: a release that came after mouse reporting was off
+		// would print at the shell prompt. A press-and-hold may never send
+		// its release in time, so a timeout quits anyway.
+		m.quitting = true
+		return m, tea.Tick(QuitTimeout, func(time.Time) tea.Msg { return QuitTimeoutMsg{} })
 	case VolumeBar:
 		m.dragging = true
 		m.setFromBar(mouse.X)
 	}
 	return m, nil
+}
+
+// waitToQuit handles a message after a press on ✕: the left release (or one
+// that doesn't name its button) or the timeout quits, as do q and ctrl+c.
+// Everything else is ignored: the Remote is on its way out.
+func (m Model) waitToQuit(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.MouseReleaseMsg:
+		if leftRelease(msg.Mouse()) {
+			return m, tea.Quit
+		}
+	case QuitTimeoutMsg:
+		return m, tea.Quit
+	case tea.KeyPressMsg:
+		if s := msg.String(); s == "q" || s == "ctrl+c" {
+			return m, tea.Quit
+		}
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+	}
+	return m, nil
+}
+
+// leftRelease reports whether a release is the left button letting go: one
+// that says so (SGR), or one that doesn't say which button (the X10
+// fallback).
+func leftRelease(mouse tea.Mouse) bool {
+	return mouse.Button == tea.MouseLeft || mouse.Button == tea.MouseNone
 }
 
 // setFromBar sets the Volume from column x on the Volume bar, the way a press

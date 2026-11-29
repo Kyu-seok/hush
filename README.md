@@ -84,7 +84,7 @@ the Remote. Pasted text is ignored too (Moshi pastes on a double-tap).
 | `[ - ]` | Volume down one Step |
 | `[ + ]` | Volume up one Step |
 | `MUTE` | toggle Mute; reads `MUTED`, inverted, while Mute is on |
-| `[ ✕ ]` | quit |
+| `[ ✕ ]` | quit, as your finger lifts (or after a moment if you keep holding it), so the release can't print stray characters at the shell prompt |
 
 - A control acts the moment your finger touches it, so a quick tap and a
   press-and-hold both work.

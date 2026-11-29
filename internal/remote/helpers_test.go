@@ -3,6 +3,7 @@ package remote_test
 import (
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -31,8 +32,9 @@ func openRemote(t *testing.T, state audio.State, width, height int) *remoteUnder
 }
 
 // send delivers one message and reports whether the model asked to quit.
-// Only call it with messages whose Cmd is safe to run at once (the sync tick's
-// Cmd sleeps, so ticks go through sendTick).
+// A Cmd that doesn't return at once is a timer (the sync tick, or the wait
+// for ✕'s release): it isn't a quit, and its message is left for the test to
+// send itself. Sync ticks go through sendTick.
 func (r *remoteUnderTest) send(msg tea.Msg) (quit bool) {
 	r.t.Helper()
 	var cmd tea.Cmd
@@ -40,9 +42,20 @@ func (r *remoteUnderTest) send(msg tea.Msg) (quit bool) {
 	if cmd == nil {
 		return false
 	}
-	_, quit = cmd().(tea.QuitMsg)
-	return quit
+	done := make(chan tea.Msg, 1)
+	go func() { done <- cmd() }()
+	select {
+	case msg := <-done:
+		_, quit = msg.(tea.QuitMsg)
+		return quit
+	case <-time.After(timerGrace):
+		return false
+	}
 }
+
+// timerGrace is how long send waits for a Cmd before taking it for a timer.
+// The Remote's timers are hundreds of milliseconds or more.
+const timerGrace = 50 * time.Millisecond
 
 func (r *remoteUnderTest) resize(width, height int) {
 	r.t.Helper()
