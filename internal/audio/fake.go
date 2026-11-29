@@ -1,9 +1,6 @@
 package audio
 
-import (
-	"fmt"
-	"sync"
-)
+import "sync"
 
 // Fake is an in-memory audio port for tests. It is safe for concurrent use.
 // Tests change its state "externally" with Set, and make calls fail with
@@ -72,8 +69,8 @@ func (f *Fake) SetVolume(volume int) error {
 	if !f.state.VolumeSettable {
 		return ErrVolumeFixed
 	}
-	if volume < 0 || volume > 100 {
-		return fmt.Errorf("volume %d out of range 0-100", volume)
+	if err := CheckVolume(volume); err != nil {
+		return err
 	}
 	f.state.Volume = volume
 	return nil

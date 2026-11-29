@@ -118,9 +118,7 @@ func (Port) State() (audio.State, error) {
 		s.Device = "unknown device"
 	}
 
-	var has, settable C.int
-	C.hushProperty(dev, C.hushVirtualMainVolume, &has, &settable)
-	if has != 0 && settable != 0 {
+	if settable(dev, C.hushVirtualMainVolume) {
 		var v C.Float32
 		if st := C.hushGetVolume(dev, &v); st != 0 {
 			return audio.State{}, fmt.Errorf("can't read the Volume of %s (CoreAudio error %d)", s.Device, int32(st))
@@ -129,8 +127,7 @@ func (Port) State() (audio.State, error) {
 		s.VolumeSettable = true
 	}
 
-	C.hushProperty(dev, C.kAudioDevicePropertyMute, &has, &settable)
-	if has != 0 && settable != 0 {
+	if settable(dev, C.kAudioDevicePropertyMute) {
 		var m C.UInt32
 		if st := C.hushGetMute(dev, &m); st != 0 {
 			return audio.State{}, fmt.Errorf("can't read Mute of %s (CoreAudio error %d)", s.Device, int32(st))
@@ -143,16 +140,14 @@ func (Port) State() (audio.State, error) {
 
 // SetVolume implements audio.Port.
 func (Port) SetVolume(volume int) error {
-	if volume < 0 || volume > 100 {
-		return fmt.Errorf("volume %d out of range 0-100", volume)
+	if err := audio.CheckVolume(volume); err != nil {
+		return err
 	}
 	dev, err := defaultOutput()
 	if err != nil {
 		return err
 	}
-	var has, settable C.int
-	C.hushProperty(dev, C.hushVirtualMainVolume, &has, &settable)
-	if has == 0 || settable == 0 {
+	if !settable(dev, C.hushVirtualMainVolume) {
 		return audio.ErrVolumeFixed
 	}
 	if st := C.hushSetVolume(dev, C.Float32(float64(volume)/100)); st != 0 {
@@ -167,9 +162,7 @@ func (Port) SetMute(muted bool) error {
 	if err != nil {
 		return err
 	}
-	var has, settable C.int
-	C.hushProperty(dev, C.kAudioDevicePropertyMute, &has, &settable)
-	if has == 0 || settable == 0 {
+	if !settable(dev, C.kAudioDevicePropertyMute) {
 		return audio.ErrMuteUnsupported
 	}
 	var m C.UInt32
@@ -180,6 +173,16 @@ func (Port) SetMute(muted bool) error {
 		return fmt.Errorf("can't set Mute (CoreAudio error %d)", int32(st))
 	}
 	return nil
+}
+
+// settable reports whether the Output device has the property and it can be
+// set. hush treats a property it can read but not set as missing: a Volume
+// that can't be set is a Fixed-volume device, a Mute that can't be set is no
+// Mute.
+func settable(dev C.AudioObjectID, sel C.AudioObjectPropertySelector) bool {
+	var has, canSet C.int
+	C.hushProperty(dev, sel, &has, &canSet)
+	return has != 0 && canSet != 0
 }
 
 // toVolume turns CoreAudio's 0.0–1.0 scalar into a 0–100 Volume, rounding the

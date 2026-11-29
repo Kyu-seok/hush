@@ -121,14 +121,11 @@ func printVersion(e env) error {
 }
 
 func get(e env) error {
-	s, err := e.port.State()
+	volume, err := adjust.Get(e.port)
 	if err != nil {
 		return err
 	}
-	if !s.VolumeSettable {
-		return fmt.Errorf("%w (%s)", audio.ErrVolumeFixed, s.Device)
-	}
-	fmt.Fprintf(e.stdout, "%d\n", s.Volume)
+	fmt.Fprintf(e.stdout, "%d\n", volume)
 	return nil
 }
 
@@ -162,7 +159,7 @@ func set(e env) error {
 		return usageErrorf("set takes one argument, a Volume from 0 to 100")
 	}
 	n, err := strconv.Atoi(e.args[0])
-	if err != nil || n < 0 || n > 100 {
+	if err != nil || audio.CheckVolume(n) != nil {
 		return usageErrorf("set: %q is not a Volume from 0 to 100", e.args[0])
 	}
 	return adjust.Volume(e.port, adjust.To(n))

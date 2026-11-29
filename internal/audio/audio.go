@@ -3,7 +3,10 @@
 // default output at that moment.
 package audio
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // State is a snapshot of the current Output device.
 type State struct {
@@ -37,3 +40,12 @@ var (
 	// ErrMuteUnsupported means the Output device has no Mute.
 	ErrMuteUnsupported = errors.New("mute not supported by device")
 )
+
+// CheckVolume returns an error unless volume is a Volume, 0–100. Ports check
+// what they are asked to set with it, and Commands what they are given.
+func CheckVolume(volume int) error {
+	if volume < 0 || volume > 100 {
+		return fmt.Errorf("volume %d out of range 0-100", volume)
+	}
+	return nil
+}

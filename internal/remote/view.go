@@ -45,9 +45,14 @@ func button(l Layout, c Control, label string) string {
 	r := l.Rect(c)
 	style := buttonStyle.Width(r.W).Height(r.H)
 	if !l.Enabled(c) {
-		style = style.Inherit(disabledStyle).BorderForeground(lipgloss.BrightBlack)
+		style = greyedOut(style)
 	}
 	return style.Render(label)
+}
+
+// greyedOut greys out a bordered control, its border included.
+func greyedOut(style lipgloss.Style) lipgloss.Style {
+	return style.Inherit(disabledStyle).BorderForeground(lipgloss.BrightBlack)
 }
 
 // View implements tea.Model. It draws every control at the place the layout
@@ -121,7 +126,7 @@ func (m Model) muteButton(l Layout) string {
 	r := l.Rect(MuteButton)
 	muteStyle := muteStyle.Width(r.W).Height(r.H)
 	if !l.Enabled(MuteButton) {
-		return muteStyle.Inherit(disabledStyle).BorderForeground(lipgloss.BrightBlack).Render("MUTE")
+		return greyedOut(muteStyle).Render("MUTE")
 	}
 	if m.state.Muted {
 		return muteStyle.Reverse(true).Render("MUTED")

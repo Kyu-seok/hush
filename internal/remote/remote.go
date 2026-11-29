@@ -104,11 +104,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "up", "k", "l", "=", "+", "right":
-		m.act(adjust.Volume(m.port, adjust.Up(adjust.Step)))
+		m.stepUp()
 	case "down", "j", "h", "-", "left":
-		m.act(adjust.Volume(m.port, adjust.Down(adjust.Step)))
+		m.stepDown()
 	case "m":
-		m.act(adjust.Mute(m.port, adjust.Toggle))
+		m.toggleMute()
 	case "q", "ctrl+c":
 		return m, tea.Quit
 	}
@@ -131,11 +131,11 @@ func (m Model) press(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	}
 	switch c {
 	case MinusButton:
-		m.act(adjust.Volume(m.port, adjust.Down(adjust.Step)))
+		m.stepDown()
 	case PlusButton:
-		m.act(adjust.Volume(m.port, adjust.Up(adjust.Step)))
+		m.stepUp()
 	case MuteButton:
-		m.act(adjust.Mute(m.port, adjust.Toggle))
+		m.toggleMute()
 	case QuitButton:
 		// ✕ acts on press, but the terminal is restored only once the
 		// finger lifts: a release that came after mouse reporting was off
@@ -170,6 +170,11 @@ func (m Model) waitToQuit(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	return m, nil
 }
+
+// stepUp, stepDown and toggleMute are what the keys and the buttons share.
+func (m *Model) stepUp()     { m.act(adjust.Volume(m.port, adjust.Up(adjust.Step))) }
+func (m *Model) stepDown()   { m.act(adjust.Volume(m.port, adjust.Down(adjust.Step))) }
+func (m *Model) toggleMute() { m.act(adjust.Mute(m.port, adjust.Toggle)) }
 
 // leftRelease reports whether a release is the left button letting go: one
 // that says so (SGR), or one that doesn't say which button (the X10
