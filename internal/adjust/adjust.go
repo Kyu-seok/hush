@@ -15,9 +15,17 @@ func Clamp(volume int) int {
 	return min(max(volume, 0), 100)
 }
 
-// By returns a Volume change of delta (negative lowers it), clamped to 0–100.
-func By(delta int) func(current int) int {
-	return func(current int) int { return Clamp(current + delta) }
+// Up returns a Volume change that raises the Volume by n, clamped to 0–100.
+// Any n saturates: one past 100 already reaches the top from 0, so a huge n
+// can't overflow and wrap round. A negative n changes nothing.
+func Up(n int) func(current int) int {
+	return func(current int) int { return Clamp(current + Clamp(n)) }
+}
+
+// Down returns a Volume change that lowers the Volume by n, clamped to 0–100.
+// Like Up, any n saturates.
+func Down(n int) func(current int) int {
+	return func(current int) int { return Clamp(current - Clamp(n)) }
 }
 
 // To returns a Volume change that sets the Volume to volume, clamped to 0–100.

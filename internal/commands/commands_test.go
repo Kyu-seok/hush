@@ -268,6 +268,11 @@ func TestUpAndDownChangeTheVolume(t *testing.T) {
 		{[]string{"down"}, 3, 0},
 		{[]string{"down", "500"}, 30, 0},
 		{[]string{"down"}, 0, 0},
+		// The largest N there is saturates instead of wrapping round.
+		{[]string{"up", "9223372036854775807"}, 30, 100},
+		{[]string{"down", "9223372036854775807"}, 30, 0},
+		{[]string{"up", "99999999999999999999"}, 30, 100},
+		{[]string{"down", "99999999999999999999"}, 30, 0},
 	}
 	for _, tt := range tests {
 		for _, muted := range []bool{false, true} {

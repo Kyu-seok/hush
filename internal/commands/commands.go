@@ -45,8 +45,8 @@ func init() {
 		{name: "get", summary: "print the Volume (0-100)", run: noArgs(get)},
 		{name: "status", summary: "print the Volume, Mute and Output device", run: noArgs(status)},
 		{name: "set", args: "N", summary: "set the Volume to N (0-100)", run: set},
-		{name: "up", args: "[N]", summary: "raise the Volume by N (default 5)", run: change(+1)},
-		{name: "down", args: "[N]", summary: "lower the Volume by N (default 5)", run: change(-1)},
+		{name: "up", args: "[N]", summary: "raise the Volume by N (default 5)", run: change(adjust.Up)},
+		{name: "down", args: "[N]", summary: "lower the Volume by N (default 5)", run: change(adjust.Down)},
 		{name: "mute", summary: "turn Mute on", run: noArgs(setMute(true))},
 		{name: "unmute", summary: "turn Mute off", run: noArgs(setMute(false))},
 		{name: "toggle", summary: "flip Mute", run: noArgs(toggle)},
@@ -171,23 +171,28 @@ func set(e env) error {
 	return adjust.Volume(e.port, adjust.To(n))
 }
 
-// change returns the up (sign +1) or down (sign -1) Command: it changes the
-// Volume by its optional argument N (default Step), clamping to 0-100.
-func change(sign int) func(env) error {
+// change returns the up (adjust.Up) or down (adjust.Down) Command: it changes
+// the Volume by its optional argument N (default Step), clamping to 0-100.
+func change(by func(n int) func(current int) int) func(env) error {
 	return func(e env) error {
-		by := Step
+		n := Step
 		switch len(e.args) {
 		case 0:
 		case 1:
-			n, err := strconv.Atoi(e.args[0])
+			var err error
+			n, err = strconv.Atoi(e.args[0])
+			// A whole number too big for an int is still a whole number: it
+			// comes back as the largest int, which saturates like any N > 100.
+			if errors.Is(err, strconv.ErrRange) && n > 0 {
+				err = nil
+			}
 			if err != nil || n < 0 {
 				return usageErrorf("%s: %q is not a whole number of 0 or more", e.name, e.args[0])
 			}
-			by = n
 		default:
 			return usageErrorf("%s takes at most one argument, the amount to change the Volume by", e.name)
 		}
-		return adjust.Volume(e.port, adjust.By(sign*by))
+		return adjust.Volume(e.port, by(n))
 	}
 }
 
