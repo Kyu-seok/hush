@@ -104,9 +104,9 @@ func place(r Rect, content string) *lipgloss.Layer {
 }
 
 // volumeBar draws the Volume bar r.W cells wide and r.H rows tall, filled in
-// proportion to the Volume.
+// proportion to the Volume the way a tap reads it (see barFill).
 func volumeBar(volume int, r Rect) string {
-	filled := (adjust.Clamp(volume)*r.W + 50) / 100
+	filled := barFill(adjust.Clamp(volume), r.W)
 	row := strings.Repeat("█", filled) + strings.Repeat("░", r.W-filled)
 	rows := make([]string, r.H)
 	for i := range rows {

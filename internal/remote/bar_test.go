@@ -234,3 +234,27 @@ func TestARightOrMiddleClickMidDragDoesNotEndTheDrag(t *testing.T) {
 		}
 	}
 }
+
+// After a tap on the bar, the fill ends under the finger: the tapped cell is
+// the last one filled. The leftmost cell (Volume 0) leaves the bar empty and
+// the rightmost (Volume 100) fills it all.
+func TestTheFillEndsUnderTheFingerAfterATapOnTheBar(t *testing.T) {
+	for _, size := range sizes {
+		r := openRemote(t, audio.Speakers(50, false), size[0], size[1])
+		bar := r.bar()
+		for k := range bar.W {
+			r.sendPress(bar.X+k, bar.Y, tea.MouseLeft)
+			r.sendRelease(bar.X+k, bar.Y, tea.MouseLeft)
+			want := strings.Repeat("█", k+1) + strings.Repeat("░", bar.W-k-1)
+			if k == 0 {
+				want = strings.Repeat("░", bar.W)
+			}
+			for _, row := range r.cells(remote.VolumeBar) {
+				if row != want {
+					t.Errorf("%dx%d: tap on bar cell %d (Volume %d): row reads\n%s\nwant\n%s", size[0], size[1], k, r.fake.Current().Volume, row, want)
+					break
+				}
+			}
+		}
+	}
+}
