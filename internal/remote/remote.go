@@ -47,6 +47,10 @@ func (m Model) Init() tea.Cmd {
 // elsewhere (the Mac's keyboard, a Command, another app) show up.
 const SyncInterval = time.Second
 
+// SyncMsg is the sync tick: on it the Remote re-reads the full state from the
+// audio port.
+type SyncMsg struct{}
+
 // syncTick schedules the next sync tick. Each tick schedules the one after,
 // so there is only ever one pending.
 func syncTick() tea.Cmd {
@@ -100,10 +104,6 @@ func (m *Model) act(err error) {
 func (m Model) Layout() Layout {
 	return Arrange(m.width, m.height, m.state)
 }
-
-// SyncMsg is the sync tick: on it the Remote re-reads the full state from the
-// audio port.
-type SyncMsg struct{}
 
 // Run opens the Remote over port in the terminal and returns when it quits.
 // Bubble Tea restores the terminal on the way out.
