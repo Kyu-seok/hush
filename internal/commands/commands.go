@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Kyu-seok/hush/internal/adjust"
 	"github.com/Kyu-seok/hush/internal/audio"
 	"github.com/Kyu-seok/hush/internal/version"
 )
@@ -167,7 +168,7 @@ func set(e env) error {
 	if err != nil || n < 0 || n > 100 {
 		return usageErrorf("set: %q is not a Volume from 0 to 100", e.args[0])
 	}
-	return setVolume(e.port, func(int) int { return n })
+	return adjust.Volume(e.port, adjust.To(n))
 }
 
 // change returns the up (sign +1) or down (sign -1) Command: it changes the
@@ -186,44 +187,18 @@ func change(sign int) func(env) error {
 		default:
 			return usageErrorf("%s takes at most one argument, the amount to change the Volume by", e.name)
 		}
-		return setVolume(e.port, func(v int) int { return min(max(v+sign*by, 0), 100) })
+		return adjust.Volume(e.port, adjust.By(sign*by))
 	}
-}
-
-// setVolume reads the current Volume, then sets it to next(current). It fails
-// with ErrVolumeFixed, naming the device, on a Fixed-volume device.
-func setVolume(port audio.Port, next func(current int) int) error {
-	s, err := port.State()
-	if err != nil {
-		return err
-	}
-	if !s.VolumeSettable {
-		return fmt.Errorf("%w (%s)", audio.ErrVolumeFixed, s.Device)
-	}
-	return port.SetVolume(next(s.Volume))
 }
 
 // setMute returns a Command that turns Mute on or off. The Volume is left
 // alone: Mute and the Volume are independent.
 func setMute(muted bool) func(env) error {
 	return func(e env) error {
-		return changeMute(e, func(bool) bool { return muted })
+		return adjust.Mute(e.port, func(bool) bool { return muted })
 	}
 }
 
 func toggle(e env) error {
-	return changeMute(e, func(muted bool) bool { return !muted })
-}
-
-// changeMute sets Mute to next(current Mute), failing with the Output
-// device's name when it has no Mute.
-func changeMute(e env, next func(muted bool) bool) error {
-	s, err := e.port.State()
-	if err != nil {
-		return err
-	}
-	if !s.MuteSupported {
-		return fmt.Errorf("%w (%s)", audio.ErrMuteUnsupported, s.Device)
-	}
-	return e.port.SetMute(next(s.Muted))
+	return adjust.Mute(e.port, adjust.Toggle)
 }
