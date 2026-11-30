@@ -1,3 +1,8 @@
+## Checks
+
+- `scripts/check` is the gate (gofmt, vet, tests); CI and the pre-commit hook run it. Enable the hook once per clone: `git config core.hooksPath .githooks`.
+- To check the Remote live on this Mac, use `scripts/drive-remote` (taps, drags, keys, resizes against the real Volume, restored on exit); its header lists the actions.
+
 ## Agent skills
 
 ### Issue tracker

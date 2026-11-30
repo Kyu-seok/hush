@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Drive the real Remote in a private tmux server and report the real Volume
+# after every action. Builds hush from this checkout first. Saves the Volume
+# and Mute at the start and puts them back on exit, even on failure.
+#
+# Usage: scripts/drive-remote [-s WxH] ACTION...
+#   tap X Y        left press then release at cell X,Y (0-based, the same
+#                  coordinates as the layout's rects)
+#   press X Y      left press only (✕ quits on its release or after 300 ms,
+#                  so a press alone on ✕ quits within the 0.4 s settle)
+#   release X Y    left release only
+#   drag Y X1 X2   press at X1, move cell by cell along row Y to X2, release
+#   key K          a tmux key name: m, q, Up, Down, C-c, ...
+#   resize W H     resize the pane
+#   wait S         sleep S seconds (e.g. to let the 1 s sync tick land)
+#   screen         print the pane
+#   set V          set the real Volume to V from outside (tests the sync)
+#
+# Example: scripts/drive-remote -s 40x20 screen tap 20 9 screen key m
+set -euo pipefail
+
+size=40x20
+if [[ ${1:-} == -s ]]; then size=$2; shift 2; fi
+width=${size%x*} height=${size#*x}
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+sock=hush-drive-$$
+bin=$work/hush
+
+vol() { osascript -e 'output volume of (get volume settings)'; }
+muted() { osascript -e 'output muted of (get volume settings)'; }
+
+saved_vol=$(vol) saved_muted=$(muted)
+restore() {
+	tmux -L "$sock" kill-server 2>/dev/null || true
+	if [[ $saved_vol != "missing value" ]]; then
+		osascript -e "set volume output volume $saved_vol"
+	fi
+	if [[ $saved_muted == true ]]; then
+		osascript -e 'set volume with output muted'
+	elif [[ $saved_muted == false ]]; then
+		osascript -e 'set volume without output muted'
+	fi
+	rm -rf "$work"
+	echo "restored: volume=$saved_vol muted=$saved_muted"
+}
+trap restore EXIT
+
+(cd "$root" && go build -o "$bin" .)
+tmux -L "$sock" new-session -d -x "$width" -y "$height" "$bin"
+sleep 1
+
+# SGR mouse: button;col;row, 1-based. M = press/motion, m = release.
+sgr() { tmux -L "$sock" send-keys -l $'\e[<'"$1;$(($2 + 1));$(($3 + 1))$4"; }
+report() { echo "  -> volume=$(vol) muted=$(muted)"; }
+
+while (($#)); do
+	action=$1; shift
+	case $action in
+	tap)     echo "tap $1 $2"; sgr 0 "$1" "$2" M; sgr 0 "$1" "$2" m; shift 2 ;;
+	press)   echo "press $1 $2"; sgr 0 "$1" "$2" M; shift 2 ;;
+	release) echo "release $1 $2"; sgr 0 "$1" "$2" m; shift 2 ;;
+	drag)
+		y=$1 x1=$2 x2=$3; shift 3
+		echo "drag row $y from $x1 to $x2"
+		sgr 0 "$x1" "$y" M
+		step=$((x2 >= x1 ? 1 : -1))
+		for ((x = x1 + step; x != x2 + step; x += step)); do sgr 32 "$x" "$y" M; done
+		sgr 0 "$x2" "$y" m ;;
+	key)     echo "key $1"; tmux -L "$sock" send-keys "$1"; shift ;;
+	resize)  echo "resize $1x$2"; tmux -L "$sock" resize-window -x "$1" -y "$2"; shift 2 ;;
+	wait)    sleep "$1"; shift; continue ;;
+	set)     echo "set $1 (outside the Remote)"; osascript -e "set volume output volume $1"; shift ;;
+	screen)  tmux -L "$sock" capture-pane -p; continue ;;
+	*)       echo "unknown action: $action" >&2; exit 2 ;;
+	esac
+	sleep 0.4
+	if ! tmux -L "$sock" has-session 2>/dev/null; then echo "  -> the Remote quit"; break; fi
+	report
+done
