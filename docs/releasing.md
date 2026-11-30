@@ -5,8 +5,7 @@ hush ships from source: the Homebrew formula in
 (`Formula/hush.rb`) builds a tagged tarball, and `go install` builds a tagged
 module version. A release is a tag plus a formula bump.
 
-1. **Tag** a commit that is on `main` (the gate passes there: `gofmt -l .`
-   prints nothing, `go vet ./...` and `go test ./...` pass). Use an annotated
+1. **Tag** a commit that is on `main` (`scripts/check` passes there). Use an annotated
    tag:
 
    ```sh
